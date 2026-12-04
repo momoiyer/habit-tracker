@@ -5,7 +5,7 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 | Milestone | Status | Acceptance and verification |
 | --- | --- | --- |
 | Plan and delivery tracker | Ready for review | Phase 1 scope, first experience, and PR sequence recorded. |
-| 1. Native app foundation and Today | Planned | Launch on iPhone. Create a habit, log it in one tap from Today, undo it, and reopen the app with the correct state. Review with synthetic data on small screens, with large text, VoiceOver, and Reduce Motion. |
+| 1. Native app foundation and Today | In review | Launch on iPhone. Create a habit, log it in one tap from Today, undo it, and reopen the app with the correct state. Review with synthetic data on small screens, with large text, VoiceOver, and Reduce Motion. |
 | 2. Apple Health history and refresh | Planned | Read steps, sleep, and workouts on the owner's phone. Verify available history, a newly synced Watch workout, missing data, and duplicate-free refreshes. |
 | 3. Daily, weekly, and monthly goals | Planned | Verify period boundaries and start dates using synthetic cases. An eligible imported workout contributes once. |
 | 4. Check-ins and private logs | Planned | Save, edit, and delete mood, energy, stress, journal, and alcohol or other substance entries offline. Verify sensitive details stay out of notification previews. |
@@ -13,11 +13,16 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 | Phase 2. Period tracking | Deferred | Define scope and acceptance criteria when Phase 2 starts. |
 | Calendar and Watch companion | Deferred | Follow the agreed scope in the product plan. |
 
-## Before coding
+## Current verification
 
-- The selected Xcode installation is at `/Applications/Xcode.app`. The initial Git check reported an Xcode license prompt. A later Git status check succeeded on main. Verify the native toolchain and signing before the first device build.
-- Make a quick, disposable real-device HealthKit check once coding is authorized. Verify signing, per-type read permission, historical data, and one newly synced Watch workout early. Compare a day's step total, a night's sleep, and available outdoor and treadmill workouts against Apple Health on the same dates. The Today design can progress independently.
-- No app implementation has started.
+- Today’s UI test passed on the iPhone 17 simulator. It covers pinning, logging, undo, and persistence across relaunches. An unsigned iOS device build also passed. Physical installation and the accessibility review remain open.
+
+## Development setup
+
+- Generate the local Xcode project with `xcodegen generate`, then open `HabitTracker.xcodeproj`. The project specification is `project.yml`. The generated project and local signing edits are ignored.
+- Run the Today UI test from Xcode’s Test action or with `xcodebuild -project HabitTracker.xcodeproj -scheme HabitTracker -destination 'platform=iOS Simulator,name=iPhone 17e' -parallel-testing-enabled NO test`.
+- For the first device run, select the HabitTracker app target and your development team in Signing & Capabilities, then run on the connected iPhone. A physical-device build currently requires that team selection.
+- Once device signing works, verify Apple Health read permissions, historical data, and one newly synced Watch workout early. Compare a day's step total, a night's sleep, and available outdoor and treadmill workouts against Apple Health on the same dates.
 
 ## Branches, commits, and pull requests
 

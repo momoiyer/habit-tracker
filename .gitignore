@@ -1,0 +1,10 @@
+.DS_Store
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.env
+.env.*
+*.env
+*.env.*
+.envrc
+/HabitTracker.xcodeproj/
