@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TodayView: View {
     let store: HabitStore
+    let goals: GoalStore
     @AppStorage("usesDarkMode") private var usesDarkMode = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -33,6 +34,7 @@ struct TodayView: View {
                         } else {
                             habitsSection(day: day)
                         }
+                        GoalsSection(store: goals, habits: store.habits, now: context.date)
                         AppleHealthSection(today: Calendar.current.startOfDay(for: context.date))
                     }
                     .frame(maxWidth: 520, alignment: .leading)
@@ -86,6 +88,7 @@ struct TodayView: View {
         } label: {
             Image(systemName: usesDarkMode ? "sun.max" : "moon")
                 .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .background(.background, in: Circle())

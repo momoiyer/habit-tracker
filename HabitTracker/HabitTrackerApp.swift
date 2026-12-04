@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct HabitTrackerApp: App {
     private let store: HabitStore
+    private let goals: GoalStore
     private let preferences: UserDefaults
 
     init() {
@@ -11,17 +12,19 @@ struct HabitTrackerApp: App {
             let directory = FileManager.default.temporaryDirectory
                 .appendingPathComponent(String(argument.dropFirst("--test-store=".count)))
             store = HabitStore(directory: directory)
+            goals = GoalStore(directory: directory)
             preferences = UserDefaults(suiteName: directory.lastPathComponent) ?? .standard
             return
         }
         #endif
         store = HabitStore(directory: URL.applicationSupportDirectory)
+        goals = GoalStore(directory: URL.applicationSupportDirectory)
         preferences = .standard
     }
 
     var body: some Scene {
         WindowGroup {
-            TodayView(store: store)
+            TodayView(store: store, goals: goals)
                 .defaultAppStorage(preferences)
         }
     }
