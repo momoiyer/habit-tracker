@@ -26,6 +26,7 @@ struct Habit: Codable, Identifiable {
     var seedIcon: String?
     var configuredIcon: String?
     var healthSource: GoalSource?
+    var catalogRevision: Int?
 
     var unit: ActivityUnit { configuredUnit ?? .count }
     var increment: Int { configuredIncrement ?? 1 }
@@ -53,26 +54,51 @@ struct Habit: Codable, Identifiable {
         habit.configuredIncrement = increment
         habit.seedIcon = icon
         habit.healthSource = health
+        habit.catalogRevision = 1
         return habit
     }
 
     static let seeds = [
         seed(1, "Yoga", "figure.yoga", .minutes, 15, health: .workout(.yoga)),
         seed(2, "Outdoor walk", "figure.walk", .minutes, 20, health: .workout(.outdoorWalk)),
-        seed(3, "Indoor walk", "figure.indoor.walk", .minutes, 20, health: .workout(.indoorWalk)),
+        seed(3, "Indoor walk (treadmill)", WorkoutGoalKind.indoorWalk.icon, .minutes, 20, health: .workout(.indoorWalk)),
         seed(4, "Meditation", "brain.head.profile", .minutes, 10),
-        seed(5, "Supplements", "pill"),
+        seed(5, "Morning supplement", "pill"),
         seed(6, "Steps", "shoeprints.fill", .steps, 500, health: .steps),
         seed(7, "Water", "drop", .servings),
-        seed(8, "Protein shake", "cup.and.saucer", .servings),
+        seed(8, "Protein shake", "waterbottle", .servings),
         seed(9, "Protein bar", "fork.knife", .servings),
         seed(10, "Chia water", "drop.circle", .servings),
         seed(11, "Journaling", "book.closed"),
         seed(12, "Shower", "shower"),
         seed(13, "Cardio", "heart", .minutes, 20),
         seed(14, "Sleep", "moon.zzz", .minutes, 480, health: .sleep),
-        seed(15, "Workout", "figure.strengthtraining.traditional", .minutes, 30, health: .workout(.anyWorkout))
+        seed(15, "Workout", "figure.strengthtraining.traditional", .minutes, 30, health: .workout(.anyWorkout)),
+        seed(16, "Coffee", "cup.and.saucer", .servings),
+        seed(17, "Night supplement", "pill.fill"),
+        seed(18, "Indoor cycling (spin bike)", WorkoutGoalKind.indoorCycling.icon, .minutes, 30,
+             health: .workout(.indoorCycling)),
+        seed(19, "Outdoor cycling", WorkoutGoalKind.outdoorCycling.icon, .minutes, 30,
+             health: .workout(.outdoorCycling))
     ]
+
+    func applyingCatalogDefaults() -> Habit {
+        guard catalogRevision == nil, let seed = Self.seeds.first(where: { $0.id == id }) else { return self }
+        let previous: (name: String, icon: String)
+        switch seed.name {
+        case "Indoor walk (treadmill)": previous = ("Indoor walk", "figure.indoor.walk")
+        case "Morning supplement": previous = ("Supplements", "pill")
+        case "Protein shake": previous = ("Protein shake", "cup.and.saucer")
+        default: return self
+        }
+
+        var updated = self
+        if updated.name == previous.name { updated.name = seed.name }
+        if updated.configuredIcon == previous.icon { updated.configuredIcon = nil }
+        updated.seedIcon = seed.seedIcon
+        updated.catalogRevision = seed.catalogRevision
+        return updated
+    }
 
     static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
         let day = calendar.dateComponents([.era, .year, .month, .day], from: date)
@@ -99,6 +125,7 @@ final class HabitStore {
     func reload() {
         do {
             habits = try JSONDecoder().decode([Habit].self, from: Data(contentsOf: file))
+                .map { $0.applyingCatalogDefaults() }
             loadFailed = false
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             habits = []

@@ -81,7 +81,7 @@ final class TodayTests: XCTestCase {
         app.buttons["tab-daily"].tap()
         app.buttons["add-goal-entry"].tap()
         app.buttons["manual-entry-goal"].tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Yoga · Weekly")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Yoga · Daily")).firstMatch.tap()
         let amount = app.textFields["manual-entry-amount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
         amount.tap()
@@ -114,5 +114,23 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(app.buttons["Next month"].isEnabled)
         app.buttons["tab-daily"].tap()
         XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSharedThemeAndStarterShowerGoal() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Shower"].waitForExistence(timeout: 5))
+        let toggle = app.buttons["theme-toggle"]
+        for tab in ["activities", "goals", "settings", "history", "daily"] {
+            app.buttons["tab-\(tab)"].tap()
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        }
+        app.buttons["tab-history"].tap()
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "Dark mode")
+        app.buttons["tab-daily"].tap()
+        XCTAssertEqual(toggle.value as? String, "Dark mode")
     }
 }

@@ -20,7 +20,7 @@ struct GoalEditor: View {
         let source = goal?.source ?? habits.first?.goalSource ?? .workout(.anyWorkout)
         _source = State(initialValue: source)
         _measure = State(initialValue: goal?.measure ?? Self.units(for: source, habits: habits).first ?? .count)
-        _period = State(initialValue: goal?.period ?? .weekly)
+        _period = State(initialValue: goal?.period ?? .daily)
         _target = State(initialValue: goal?.target ?? 1)
     }
 

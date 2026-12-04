@@ -193,13 +193,21 @@ private struct ActivityIconPicker: View {
 
     private static let choices: [(symbol: String, name: String)] = [
         ("sparkle", "Sparkle"), ("figure.yoga", "Yoga"), ("figure.walk", "Walk"),
-        ("figure.walk.motion", "Indoor walk"), ("shoeprints.fill", "Footprints"),
-        ("figure.run", "Run"), ("bicycle", "Bicycle"), ("dumbbell", "Strength"),
-        ("figure.cooldown", "Stretch"), ("brain.head.profile", "Meditation"),
-        ("pill", "Pill"), ("cross.case", "Medicine"), ("drop", "Water"),
-        ("drop.circle", "Water drop"), ("cup.and.saucer", "Cup"), ("fork.knife", "Meal"),
+        ("figure.walk.treadmill", "Treadmill"), ("shoeprints.fill", "Footprints"),
+        ("figure.run", "Run"), ("figure.hiking", "Hiking"), ("bicycle", "Bicycle"),
+        ("figure.indoor.cycle", "Spin bike"), ("figure.outdoor.cycle", "Outdoor cycling"),
+        ("dumbbell", "Strength"), ("figure.strengthtraining.traditional", "Weight training"),
+        ("figure.elliptical", "Elliptical"), ("figure.rower", "Rowing"),
+        ("figure.stair.stepper", "Stair stepper"), ("figure.pool.swim", "Swimming"),
+        ("figure.cooldown", "Stretch"), ("figure.mind.and.body", "Mind and body"),
+        ("brain.head.profile", "Meditation"),
+        ("pill", "Outline pill"), ("pill.fill", "Filled pill"), ("cross.case", "Medicine"),
+        ("drop", "Water"), ("drop.circle", "Water drop"), ("waterbottle", "Bottle"),
+        ("waterbottle.fill", "Filled bottle"), ("cup.and.saucer", "Coffee cup"),
+        ("mug", "Mug"), ("fork.knife", "Meal"), ("carrot", "Vegetables"),
         ("book.closed", "Book"), ("pencil", "Pencil"), ("shower", "Shower"),
-        ("heart", "Heart"), ("moon.zzz", "Sleep"), ("sun.max", "Sun"),
+        ("heart", "Heart"), ("moon.zzz", "Sleep"), ("bed.double", "Bed"),
+        ("sun.max", "Sun"), ("alarm", "Reminder"), ("timer", "Timer"),
         ("leaf", "Leaf"), ("music.note", "Music"), ("flame", "Flame")
     ]
 

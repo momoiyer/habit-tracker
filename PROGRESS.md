@@ -9,7 +9,8 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 | 2. Apple Health history and refresh | On main | Read steps, sleep, and workouts on the owner's phone. Verify available history, a newly synced Watch workout, missing data, and duplicate-free refreshes. |
 | 3. Daily, weekly, and monthly goals | Merged (#3) | Verify period boundaries and start dates using synthetic cases. An eligible imported workout contributes once. |
 | Daily, Activities, Goals, Settings, and History tabs | Merged (#4) | Use the dated Daily checklist, create or pin an activity, set a measured goal, manage Health access, and browse the icon calendar. |
-| Goal-first Daily and activity details | In review | Show goal progress on Daily, edit activities and icons, browse detailed activity history, and manage current Health access. |
+| Goal-first Daily and activity details | Merged (#5) | Show goal progress on Daily, edit activities and icons, browse detailed activity history, and manage current Health access. |
+| Activity icons, calendar marks, and Daily defaults | In review | Update the activity catalog and shared header, keep one calendar mark per activity type, and apply the daily goal defaults once. |
 | 4. Check-ins and private logs | Planned | Save, edit, and delete mood, energy, stress, journal, and alcohol or other substance entries offline. Verify sensitive details stay out of notification previews. |
 | 5. Review and Phase 1 polish | Planned | Review manual and imported activity together. Verify activity labels, empty and unavailable states, and the daily workflow on the owner's iPhone. |
 | Phase 2. Period tracking | Deferred | Define scope and acceptance criteria when Phase 2 starts. |
@@ -26,6 +27,8 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 - The five-tab navigation suite passed all twelve tests on the iPhone 17e simulator and physical iPhone 17 Pro. A simulator visual check covered light mode, dark mode, and the largest text size. The updated build was installed and launched on the physical iPhone.
 
 - The goal-first revision passed all fifteen tests on the iPhone 17e simulator and the physical iPhone 17 Pro. Verified goal-linked entry persistence, activity editing, calendar details, legacy goal loading, daily totals, and entry dates across time zones. The iPhone build was launched. Daily cards were inspected visually with synthetic examples. Live per-workout step availability remains dependent on the workout data.
+
+- Activity polish passed all nineteen tests on the iPhone 17e simulator and physical iPhone 17 Pro. Coverage includes the starter goal update, indoor/outdoor cycling classification, calendar mark deduplication, and the shared appearance control. The current build was installed and launched on the iPhone. All five tab headers were visually checked on the simulator.
 
 ## Apple Health behavior
 
@@ -44,6 +47,12 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 - Daily opens on today and shows goals and their progress. Manual entries are linked to the chosen goal. A manual step or sleep entry replaces that goal's total for the selected day. A manual workout entry adds a session or its minutes and can be removed if Apple Health later imports the same workout. The app does not write to Apple Health.
 - Activities provides starter items and a shared editor for names, icons, units, and suggested quantities. Imported units and units attached to previously logged activity quantities stay fixed to preserve their meaning. Pin controls were retired with the standalone Daily habit list.
 - History uses the month grid for activity marks. A date opens a detail sheet with individual logs and workout durations, plus steps associated with a walk when readable. General step and sleep totals stay off the calendar. Settings shows whether Health access was requested, where to review it, and the appearance preference.
+
+## Activity polish
+
+- The starter catalog distinguishes a treadmill walk, outdoor walk, spin bike, and outdoor ride. Apple Health workouts without indoor/outdoor metadata retain their general walk or cycling category. Activities includes a larger icon picker, coffee, a protein-shake bottle, and separate morning and night supplement icons.
+- Calendar cells show one mark per activity type. Their detail sheets retain individual sessions. Every tab has the same checkmark app mark and appearance toggle.
+- New goals default to Daily. A one-time setup adds a once-a-day shower example if missing and changes the most recent weekly protein-shake goal to Daily with their targets and entries intact. Removing the example or editing the protein-shake cadence later takes precedence.
 
 ## Development setup
 

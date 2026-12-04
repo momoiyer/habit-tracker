@@ -122,4 +122,61 @@ final class GoalTests: XCTestCase {
         XCTAssertEqual(GoalProgressData().amount(for: goal, habits: [], entries: [entry],
                                                 on: localNoon, calendar: travel), 420)
     }
+
+    func testStarterGoalsUpdateProteinShakeAndDoNotReseedRemovedShower() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let shake = try XCTUnwrap(Habit.seeds.first { $0.name == "Protein shake" })
+        let shower = try XCTUnwrap(Habit.seeds.first { $0.name == "Shower" })
+        let store = GoalStore(directory: directory)
+        let date = Date()
+        let original = Goal(source: shake.goalSource, period: .weekly, target: 2,
+                            startDate: date, unit: .servings)
+        let monthly = Goal(source: shake.goalSource, period: .monthly, target: 10,
+                           startDate: date, unit: .servings)
+        try store.save(original)
+        try store.save(monthly)
+        try store.addEntry(goal: original, amount: 1, date: date)
+        try store.applyStarterGoals(activities: Habit.seeds, on: date)
+
+        let dailyShake = try XCTUnwrap(store.goals.first { $0.id == original.id })
+        XCTAssertEqual(dailyShake.period, .daily)
+        XCTAssertEqual(dailyShake.target, 2)
+        XCTAssertEqual(dailyShake.startDate, original.startDate)
+        XCTAssertEqual(store.goals.first { $0.id == monthly.id }, monthly)
+        XCTAssertEqual(store.entries.first?.goalID, original.id)
+
+        let example = try XCTUnwrap(store.goals.first { $0.source == shower.goalSource })
+        XCTAssertEqual(example.period, .daily)
+        XCTAssertEqual(example.target, 1)
+        try store.remove(example.id)
+        var edited = dailyShake
+        edited.period = .weekly
+        try store.save(edited)
+
+        let reopened = GoalStore(directory: directory)
+        try reopened.applyStarterGoals(activities: Habit.seeds, on: date)
+        XCTAssertEqual(reopened.goals, [edited, monthly])
+    }
+
+    func testCalendarDeduplicatesAnActivityWithoutMergingDifferentActivitiesWithSameIcon() {
+        let walk = CalendarActivityMark(kind: .source(.workout(.outdoorWalk)),
+                                        icon: "figure.walk", name: "Outdoor walk")
+        let other = CalendarActivityMark(kind: .source(.habit(UUID())), icon: walk.icon, name: "Stretch")
+        let unique = CalendarActivityMark.unique([walk, walk, other, walk])
+        XCTAssertEqual(unique.map(\.name), ["Outdoor walk", "Stretch"])
+    }
+
+    func testCyclingEnvironmentIsClassifiedOnlyWhenRecorded() {
+        func cycling(_ indoors: Bool?) -> HealthWorkout {
+            let start = day(4, hour: 9)
+            return HealthWorkout(id: UUID(), activity: .cycling, start: start,
+                                 end: start + 900, duration: 900, indoors: indoors, source: "Fixture")
+        }
+        XCTAssertEqual(cycling(true).catalogSource, .workout(.indoorCycling))
+        XCTAssertEqual(cycling(false).catalogSource, .workout(.outdoorCycling))
+        XCTAssertEqual(cycling(nil).catalogSource, .workout(.cycling))
+        XCTAssertFalse(WorkoutGoalKind.outdoorCycling.matches(cycling(true)))
+        XCTAssertFalse(WorkoutGoalKind.outdoorCycling.matches(cycling(nil)))
+    }
 }

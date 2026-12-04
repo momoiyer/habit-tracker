@@ -24,6 +24,7 @@ final class GoalStore {
     private(set) var entries: [GoalEntry] = []
     private(set) var loadFailed = false
     private let file: URL
+    private var starterGoalsApplied = false
 
     init(directory: URL) {
         file = directory.appendingPathComponent("goals.json")
@@ -37,19 +38,46 @@ final class GoalStore {
             if let saved = try? decoder.decode(SavedGoals.self, from: data) {
                 goals = saved.goals
                 entries = saved.entries
+                starterGoalsApplied = saved.starterGoalsApplied ?? false
             } else {
                 // The first goals release stored a bare array.
                 goals = try decoder.decode([Goal].self, from: data)
                 entries = []
+                starterGoalsApplied = false
             }
             loadFailed = false
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             goals = []
             entries = []
+            starterGoalsApplied = false
             loadFailed = false
         } catch {
             loadFailed = true
         }
+    }
+
+    func applyStarterGoals(activities: [Habit], on date: Date = .now) throws {
+        guard !loadFailed, !starterGoalsApplied else { return }
+        func sources(named name: String) -> Set<GoalSource> {
+            Set((Habit.seeds + activities)
+                .filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+                .map(\.goalSource))
+        }
+        let shakes = sources(named: "Protein shake")
+        let showers = sources(named: "Shower")
+        var updated = goals
+        if let latestShake = updated.indices.filter({
+            shakes.contains(updated[$0].source) && updated[$0].period == .weekly
+        }).max(by: { updated[$0].startDate < updated[$1].startDate }) {
+            updated[latestShake].period = .daily
+        }
+
+        if !updated.contains(where: { showers.contains($0.source) }),
+           let shower = Habit.seeds.first(where: { $0.name == "Shower" }) {
+            updated.append(Goal(source: shower.goalSource, period: .daily, target: 1,
+                                startDate: date, startTimeZone: .current, unit: .count))
+        }
+        try persist(goals: updated, entries: entries, applyingStarterGoals: true)
     }
 
     func save(_ goal: Goal) throws {
@@ -88,19 +116,23 @@ final class GoalStore {
         try persist(goals: goals, entries: entries.filter { $0.id != id })
     }
 
-    private func persist(goals updated: [Goal], entries updatedEntries: [GoalEntry]) throws {
+    private func persist(goals updated: [Goal], entries updatedEntries: [GoalEntry],
+                         applyingStarterGoals: Bool = false) throws {
         guard !loadFailed else { throw CocoaError(.fileWriteUnknown) }
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true
         )
-        let saved = SavedGoals(goals: updated, entries: updatedEntries)
+        let applied = starterGoalsApplied || applyingStarterGoals
+        let saved = SavedGoals(goals: updated, entries: updatedEntries, starterGoalsApplied: applied)
         try JSONEncoder().encode(saved).write(to: file, options: [.atomic, .completeFileProtection])
         goals = updated
         entries = updatedEntries
+        starterGoalsApplied = applied
     }
 
     private struct SavedGoals: Codable {
         let goals: [Goal]
         let entries: [GoalEntry]
+        let starterGoalsApplied: Bool?
     }
 }

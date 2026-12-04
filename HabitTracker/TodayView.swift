@@ -14,8 +14,12 @@ struct TodayView: View {
     @State private var refreshID = UUID()
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            page(at: context.date)
+        VStack(spacing: 0) {
+            appHeader
+            TimelineView(.everyMinute) { context in
+                page(at: context.date)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             tabBar
@@ -79,11 +83,7 @@ struct TodayView: View {
             .addingTimeInterval(-1)
 
         return VStack(alignment: .leading, spacing: 26) {
-            HStack(alignment: .top, spacing: 12) {
-                pageTitle(isToday ? "Today" : "Daily")
-                Spacer(minLength: 0)
-                themeButton
-            }
+            pageTitle(isToday ? "Today" : "Daily")
 
             trackingDatePicker(day: day, today: today, calendar: calendar)
 
@@ -130,6 +130,45 @@ struct TodayView: View {
         Text(title)
             .font(.system(.largeTitle, design: .rounded, weight: .bold))
             .accessibilityAddTraits(.isHeader)
+    }
+
+    private var appHeader: some View {
+        HStack {
+            appMark
+            Spacer()
+            themeButton
+        }
+        .frame(maxWidth: 616)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
+        .background(.background)
+    }
+
+    private var appMark: some View {
+        Canvas { context, size in
+            let unit = size.width
+            let plum = Color(red: 0.29, green: 0.20, blue: 0.47)
+            context.stroke(
+                Path(ellipseIn: CGRect(x: unit * 0.21, y: unit * 0.21, width: unit * 0.58, height: unit * 0.58)),
+                with: .color(plum),
+                lineWidth: unit * 0.035
+            )
+            let check = Path { path in
+                path.move(to: CGPoint(x: unit * 0.36, y: unit * 0.51))
+                path.addLine(to: CGPoint(x: unit * 0.46, y: unit * 0.61))
+                path.addLine(to: CGPoint(x: unit * 0.64, y: unit * 0.41))
+            }
+            context.stroke(check, with: .color(plum), style: StrokeStyle(
+                lineWidth: unit * 0.06, lineCap: .round, lineJoin: .round
+            ))
+        }
+        .frame(width: 36, height: 36)
+        .background(
+            Color(red: 0.89, green: 0.84, blue: 0.98),
+            in: RoundedRectangle(cornerRadius: 11)
+        )
+        .accessibilityHidden(true)
     }
 
     private var themeButton: some View {
@@ -238,7 +277,7 @@ struct TodayView: View {
                 .units(allowed: [.hours, .minutes], width: .abbreviated)
             )
         }
-        return "\(amount.formatted()) \(goal.measureLabel)"
+        return "\(amount.formatted()) \(goal.measureLabel(for: amount))"
     }
 
     private struct EntryDate: Identifiable {
