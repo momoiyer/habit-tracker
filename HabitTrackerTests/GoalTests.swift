@@ -64,4 +64,32 @@ final class GoalTests: XCTestCase {
 
         XCTAssertEqual(goal.workoutWindow(on: day(4), calendar: travelCalendar)?.lowerBound, day(3))
     }
+
+    func testSuggestedManualMinutesAccumulateAndUndoSurvivesReload() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = HabitStore(directory: directory)
+        let activity = try XCTUnwrap(store.allActivities.first { $0.name == "Meditation" })
+        let date = day(4, hour: 12)
+        let key = Habit.dayKey(for: date, calendar: calendar)
+        let goal = Goal(source: .habit(activity.id), period: .daily, target: 20,
+                        startDate: day(4), unit: .minutes)
+
+        try store.logIncrement(for: activity.id, day: key)
+        try store.logIncrement(for: activity.id, day: key)
+        XCTAssertEqual(goal.habitProgress(try XCTUnwrap(store.habits.first), on: date, calendar: calendar), 20)
+        try store.undoIncrement(for: activity.id, day: key)
+
+        let reloaded = HabitStore(directory: directory)
+        XCTAssertEqual(goal.habitProgress(try XCTUnwrap(reloaded.habits.first), on: date, calendar: calendar), 10)
+    }
+
+    func testWorkoutMinutesUseDurationsAndDeduplicate() {
+        let start = day(4, hour: 9)
+        let workout = HealthWorkout(id: UUID(), activity: .yoga, start: start,
+                                    end: start + 900, duration: 900, indoors: true, source: "Fixture")
+        let goal = Goal(source: .workout(.yoga), period: .daily, target: 30,
+                        startDate: day(4), unit: .minutes)
+        XCTAssertEqual(goal.workoutCount([workout, workout], on: day(4, hour: 12), calendar: calendar), 15)
+    }
 }
