@@ -1,0 +1,35 @@
+name: HabitTracker
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  HabitTracker:
+    type: application
+    platform: iOS
+    sources: [HabitTracker]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.momoiyer.habittracker
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1"
+  HabitTrackerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [HabitTrackerUITests]
+    dependencies:
+      - target: HabitTracker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.momoiyer.habittracker.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  HabitTracker:
+    build:
+      targets:
+        HabitTracker: all
+    test:
+      targets: [HabitTrackerUITests]
