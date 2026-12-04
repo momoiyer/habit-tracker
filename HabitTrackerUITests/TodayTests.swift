@@ -2,29 +2,26 @@ import XCTest
 
 final class TodayTests: XCTestCase {
     @MainActor
-    func testPinLogUndoAndPersistHabit() {
+    func testEditingActivityAndIconSurvivesRelaunch() {
         let app = XCUIApplication()
         app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
         app.launch()
-        app.buttons["Add habit"].tap()
-        let name = app.textFields["Habit name"]
+        app.buttons["tab-activities"].tap()
+        let yoga = app.buttons["Edit Yoga"]
+        XCTAssertTrue(yoga.waitForExistence(timeout: 5))
+        yoga.tap()
+        let name = app.textFields["activity-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
-        name.typeText("Meditation")
-        app.buttons["Pin habit"].tap()
-
-        let log = app.buttons["Log Meditation"]
-        let undo = app.buttons["Undo Meditation"]
-        XCTAssertTrue(log.waitForExistence(timeout: 5))
-        log.tap()
-        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        name.typeText(" class")
+        app.buttons["activity-icon-picker"].tap()
+        app.buttons["activity-icon-figure.run"].tap()
+        app.buttons["save-activity"].tap()
+        XCTAssertTrue(app.buttons["Edit Yoga class"].waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        XCTAssertTrue(undo.waitForExistence(timeout: 5))
-        undo.tap()
-        XCTAssertTrue(log.waitForExistence(timeout: 5))
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(log.waitForExistence(timeout: 5))
+        app.buttons["tab-activities"].tap()
+        XCTAssertTrue(app.buttons["Edit Yoga class"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -73,32 +70,34 @@ final class TodayTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
         app.launch()
-        app.buttons["Add habit"].tap()
-        let name = app.textFields["Habit name"]
-        name.tap()
-        name.typeText("Meditation")
-        app.buttons["Pin habit"].tap()
-
+        XCTAssertFalse(app.buttons["Add habit"].exists)
+        XCTAssertFalse(app.staticTexts["From Apple Health"].exists)
         app.buttons["tab-goals"].tap()
-        app.buttons["Add goal"].tap()
+        let addGoal = app.buttons["Add goal"]
+        XCTAssertTrue(addGoal.waitForExistence(timeout: 5))
+        addGoal.tap()
         app.buttons["Save goal"].tap()
-        let progress = app.staticTexts["goal-progress"]
-        XCTAssertTrue(progress.waitForExistence(timeout: 5))
-        XCTAssertEqual(progress.label, "0 of 1 times · Weekly")
 
         app.buttons["tab-daily"].tap()
-        app.buttons["Log Meditation"].tap()
-        app.buttons["tab-goals"].tap()
-        XCTAssertEqual(progress.label, "1 of 1 times · Weekly")
+        app.buttons["add-goal-entry"].tap()
+        app.buttons["manual-entry-goal"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Yoga · Weekly")).firstMatch.tap()
+        let amount = app.textFields["manual-entry-amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        amount.tap()
+        amount.typeText("15")
+        app.buttons["save-goal-entry"].tap()
+
+        let progress = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "15 of")).firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        XCTAssertTrue(progress.label.hasPrefix("15 of"))
         app.terminate()
         app.launch()
-        app.buttons["tab-goals"].tap()
         XCTAssertTrue(progress.waitForExistence(timeout: 5))
-        XCTAssertEqual(progress.label, "1 of 1 times · Weekly")
-        app.buttons["tab-daily"].tap()
-        app.buttons["Undo Meditation"].tap()
-        app.buttons["tab-goals"].tap()
-        XCTAssertEqual(progress.label, "0 of 1 times · Weekly")
+        XCTAssertTrue(progress.label.hasPrefix("15 of"))
+        app.buttons["tab-history"].tap()
+        app.buttons[Date().formatted(date: .complete, time: .omitted)].tap()
+        XCTAssertTrue(app.staticTexts["Yoga"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -108,7 +107,7 @@ final class TodayTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 5))
         app.buttons["tab-activities"].tap()
-        XCTAssertTrue(app.staticTexts["Yoga"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Edit Yoga"].waitForExistence(timeout: 5))
         app.buttons["tab-history"].tap()
         XCTAssertTrue(app.buttons["Previous month"].waitForExistence(timeout: 5))
         app.buttons["Previous month"].tap()

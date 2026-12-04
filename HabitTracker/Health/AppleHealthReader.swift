@@ -16,6 +16,18 @@ struct HealthWorkout: Identifiable {
     let indoors: Bool?
     let source: String
 
+    var icon: String {
+        switch activity {
+        case .walking: indoors == true ? "figure.indoor.walk" : "figure.walk"
+        case .yoga: "figure.yoga"
+        case .running: "figure.run"
+        case .cycling: "bicycle"
+        case .hiking: "figure.hiking"
+        case .swimming: "figure.pool.swim"
+        default: "figure.cooldown"
+        }
+    }
+
     var title: String {
         switch activity {
         case .walking:
@@ -83,12 +95,18 @@ struct AppleHealthReader {
     }
 
     private func overnightSleep(on day: Date, calendar: Calendar) async throws -> TimeInterval? {
-        guard let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day),
-              let previousNoon = calendar.date(byAdding: .day, value: -1, to: noon)
-        else { return nil }
+        try await readSleepDays(from: day, through: day, calendar: calendar)[day]
+    }
 
-        let window = DateInterval(start: previousNoon, end: noon)
-        let range = HKQuery.predicateForSamples(withStart: window.start, end: window.end)
+    func readSleepDays(from start: Date, through end: Date, calendar: Calendar = .current) async throws -> [Date: TimeInterval] {
+        let firstDay = calendar.startOfDay(for: start)
+        let lastDay = calendar.startOfDay(for: end)
+        guard let firstNoon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: firstDay),
+              let previousNoon = calendar.date(byAdding: .day, value: -1, to: firstNoon),
+              let lastNoon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: lastDay)
+        else { return [:] }
+
+        let range = HKQuery.predicateForSamples(withStart: previousNoon, end: lastNoon)
         let query = HKSampleQueryDescriptor(
             predicates: [.categorySample(type: sleepType, predicate: range)],
             sortDescriptors: []
@@ -98,7 +116,31 @@ struct AppleHealthReader {
         let intervals = samples.filter { asleep.contains($0.value) }.map {
             DateInterval(start: $0.startDate, end: $0.endDate)
         }
-        return Self.asleepDuration(intervals, within: window)
+
+        var durations: [Date: TimeInterval] = [:]
+        var day = firstDay
+        var windowStart = previousNoon
+        while day <= lastDay,
+              let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day),
+              let nextDay = calendar.date(byAdding: .day, value: 1, to: day) {
+            durations[day] = Self.asleepDuration(intervals, within: DateInterval(start: windowStart, end: noon))
+            windowStart = noon
+            day = nextDay
+        }
+        return durations
+    }
+
+    func readWorkoutSteps(_ workoutID: UUID) async throws -> Int? {
+        let query = HKSampleQueryDescriptor(
+            predicates: [.workout(HKQuery.predicateForObject(with: workoutID))],
+            sortDescriptors: [], limit: 1
+        )
+        guard let workout = try await query.result(for: store).first else { return nil }
+        let steps = HKStatisticsQueryDescriptor(
+            predicate: .quantitySample(type: stepType, predicate: HKQuery.predicateForObjects(from: workout)),
+            options: .cumulativeSum
+        )
+        return try await steps.result(for: store)?.sumQuantity().map { Int($0.doubleValue(for: .count()).rounded()) }
     }
 
     static func asleepDuration(_ intervals: [DateInterval], within window: DateInterval) -> TimeInterval? {

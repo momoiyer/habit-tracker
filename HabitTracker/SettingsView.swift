@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @AppStorage("usesDarkMode") private var usesDarkMode = false
     @AppStorage("hasRequestedAppleHealth") private var hasRequestedAccess = false
     @State private var reader = AppleHealthReader()
     @State private var requestingAccess = false
@@ -9,12 +10,20 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Appearance") {
+                    Toggle(isOn: $usesDarkMode) {
+                        Label("Dark mode", systemImage: "moon")
+                    }
+                    .accessibilityIdentifier("settings-theme")
+                }
+
                 Section("Apple Health") {
                     if AppleHealthReader.isAvailable {
-                        Text("Read steps, sleep, and workouts to show them in your daily tracking and history.")
+                        Text("Health can contribute steps, sleep, and workouts to your goals.")
                             .foregroundStyle(.secondary)
                         if hasRequestedAccess {
-                            Text("Manage individual permissions in Health → profile → Apps → HabitTracker.")
+                            Label("Access requested", systemImage: "heart")
+                            Text("To review or change what you share, open Health, tap your profile, then go to Apps → HabitTracker.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         } else {
