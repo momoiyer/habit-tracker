@@ -6,8 +6,8 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 | --- | --- | --- |
 | Plan and delivery tracker | Ready for review | Phase 1 scope, first experience, and PR sequence recorded. |
 | 1. Native app foundation and Today | Merged (#1, #2) | Launch on iPhone. Create a habit, log it in one tap from Today, undo it, and reopen the app with the correct state. Review with synthetic data on small screens, with large text, VoiceOver, and Reduce Motion. |
-| 2. Apple Health history and refresh | In review | Read steps, sleep, and workouts on the owner's phone. Verify available history, a newly synced Watch workout, missing data, and duplicate-free refreshes. |
-| 3. Daily, weekly, and monthly goals | Planned | Verify period boundaries and start dates using synthetic cases. An eligible imported workout contributes once. |
+| 2. Apple Health history and refresh | On main | Read steps, sleep, and workouts on the owner's phone. Verify available history, a newly synced Watch workout, missing data, and duplicate-free refreshes. |
+| 3. Daily, weekly, and monthly goals | In review | Verify period boundaries and start dates using synthetic cases. An eligible imported workout contributes once. |
 | 4. Check-ins and private logs | Planned | Save, edit, and delete mood, energy, stress, journal, and alcohol or other substance entries offline. Verify sensitive details stay out of notification previews. |
 | 5. Review and Phase 1 polish | Planned | Review manual and imported activity together. Verify activity labels, empty and unavailable states, and the daily workflow on the owner's iPhone. |
 | Phase 2. Period tracking | Deferred | Define scope and acceptance criteria when Phase 2 starts. |
@@ -17,7 +17,9 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 
 - Both Today UI tests passed on the iPhone 17 simulator and the physical iPhone 17 Pro. They cover pinning, logging, undo, light mode by default, switching themes, and persistence across relaunches. The full accessibility review remains open.
 
-- For Apple Health, four tests passed on both the iPhone 17e simulator and the physical iPhone 17 Pro. Coverage includes the opt-in entry point, overlapping sleep intervals, and the existing habit and theme flows. The build is installed. Live history and Watch sync still need user-authorized verification.
+- For Apple Health, four tests passed on both the iPhone 17e simulator and the physical iPhone 17 Pro. Coverage includes the opt-in entry point, overlapping sleep intervals, and the existing habit and theme flows. The owner confirmed historical steps, sleep, and an Apple Watch workout appeared on the physical iPhone. A newly synced Watch workout is still unverified.
+
+- The recurring goals suite passed all nine tests on both the iPhone 17 simulator and the physical iPhone 17 Pro. It covers creation, progress, undo, relaunch, calendar resets, duplicate workout IDs, and a time zone change. Live workout-to-goal credit still needs a newly synced Watch workout.
 
 ## Apple Health behavior
 
@@ -25,6 +27,11 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 - Historical reads are limited to the data Apple Health makes available. Step totals use HealthKit statistics. Sleep is the union of asleep intervals from noon the previous day to noon on the selected date. That window can include a nap and totals can differ from Apple Health’s source-specific presentation.
 - Workout rows preserve the source and HealthKit identifier within each snapshot. A workout without indoor/outdoor metadata is shown without a setting. Treadmill corrections and linking manual workouts are follow-up work.
 - HealthKit reports empty results for some unreadable types. The app shows unavailable data, and the user can review access in Health.
+
+## Recurring goals
+
+- Create a daily, weekly, or monthly target from Today. A goal counts either distinct completed days for a pinned habit or matching workout sessions read from Apple Health. Calendar boundaries follow the device's calendar and week settings. Activity before the goal's start day is excluded.
+- Apple Health workouts are counted once per UUID. Manual habits and Apple Health workout goals each use one source. Combining a manually recorded workout with its imported counterpart is follow-up work. The first goal types count completions and sessions. Duration, step totals, and upper limits are future goal types.
 
 ## Development setup
 

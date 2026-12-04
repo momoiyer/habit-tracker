@@ -56,7 +56,7 @@ struct AppleHealthReader {
         let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
         async let steps = try? stepTotal(from: start, to: end)
         async let sleep = try? overnightSleep(on: start, calendar: calendar)
-        async let workouts = try? workoutList(from: start, to: end)
+        async let workouts = try? readWorkouts(from: start, to: end)
         return await HealthDay(steps: steps, sleep: sleep, workouts: workouts)
     }
 
@@ -110,7 +110,7 @@ struct AppleHealthReader {
         return total + merged.duration
     }
 
-    private func workoutList(from start: Date, to end: Date) async throws -> [HealthWorkout] {
+    func readWorkouts(from start: Date, to end: Date) async throws -> [HealthWorkout] {
         let range = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
         let query = HKSampleQueryDescriptor(predicates: [.workout(range)], sortDescriptors: [
             SortDescriptor(\.startDate, order: .reverse)

@@ -67,4 +67,31 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(app.buttons["Connect Apple Health"].exists)
         XCTAssertFalse(app.datePickers["Health history"].exists)
     }
+
+    @MainActor
+    func testManualGoalCountsLogAndSurvivesRelaunch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
+        app.launch()
+        app.buttons["Add habit"].tap()
+        let name = app.textFields["Habit name"]
+        name.tap()
+        name.typeText("Meditation")
+        app.buttons["Pin habit"].tap()
+
+        app.buttons["Add goal"].tap()
+        app.buttons["Save goal"].tap()
+        let progress = app.staticTexts["goal-progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        XCTAssertEqual(progress.label, "0 of 1 · Weekly")
+
+        app.buttons["Log Meditation"].tap()
+        XCTAssertEqual(progress.label, "1 of 1 · Weekly")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        XCTAssertEqual(progress.label, "1 of 1 · Weekly")
+        app.buttons["Undo Meditation"].tap()
+        XCTAssertEqual(progress.label, "0 of 1 · Weekly")
+    }
 }
