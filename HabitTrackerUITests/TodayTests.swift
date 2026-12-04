@@ -56,4 +56,15 @@ final class TodayTests: XCTestCase {
         XCTAssertEqual(toggle.label, "Switch to dark mode")
         XCTAssertEqual(toggle.value as? String, "Light mode")
     }
+
+    @MainActor
+    func testAppleHealthIsOptIn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["From Apple Health"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Connect Apple Health"].exists)
+        XCTAssertFalse(app.datePickers["Health history"].exists)
+    }
 }

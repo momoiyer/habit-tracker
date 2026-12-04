@@ -14,8 +14,20 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.momoiyer.habittracker
         GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: HabitTracker/Health/AppleHealth.entitlements
+        INFOPLIST_KEY_NSHealthShareUsageDescription: "Show your steps, sleep, and workouts from Apple Health in HabitTracker."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1"
+  HabitTrackerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [HabitTrackerTests]
+    dependencies:
+      - target: HabitTracker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.momoiyer.habittracker.tests
+        GENERATE_INFOPLIST_FILE: YES
   HabitTrackerUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -32,4 +44,4 @@ schemes:
       targets:
         HabitTracker: all
     test:
-      targets: [HabitTrackerUITests]
+      targets: [HabitTrackerTests, HabitTrackerUITests]

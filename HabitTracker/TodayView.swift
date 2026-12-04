@@ -33,6 +33,7 @@ struct TodayView: View {
                         } else {
                             habitsSection(day: day)
                         }
+                        AppleHealthSection(today: Calendar.current.startOfDay(for: context.date))
                     }
                     .frame(maxWidth: 520, alignment: .leading)
                     .padding(24)
