@@ -16,15 +16,30 @@ struct HealthWorkout: Identifiable {
     let indoors: Bool?
     let source: String
 
-    var icon: String {
+    var catalogSource: GoalSource? {
         switch activity {
-        case .walking: indoors == true ? "figure.indoor.walk" : "figure.walk"
-        case .yoga: "figure.yoga"
-        case .running: "figure.run"
-        case .cycling: "bicycle"
-        case .hiking: "figure.hiking"
-        case .swimming: "figure.pool.swim"
-        default: "figure.cooldown"
+        case .walking:
+            if indoors == true { return .workout(.indoorWalk) }
+            if indoors == false { return .workout(.outdoorWalk) }
+            return .workout(.walk)
+        case .cycling:
+            if indoors == true { return .workout(.indoorCycling) }
+            if indoors == false { return .workout(.outdoorCycling) }
+            return .workout(.cycling)
+        case .yoga:
+            return .workout(.yoga)
+        default:
+            return nil
+        }
+    }
+
+    var icon: String {
+        if case .workout(let kind) = catalogSource { return kind.icon }
+        switch activity {
+        case .running: return "figure.run"
+        case .hiking: return "figure.hiking"
+        case .swimming: return "figure.pool.swim"
+        default: return "figure.cooldown"
         }
     }
 
@@ -39,7 +54,10 @@ struct HealthWorkout: Identifiable {
             if indoors == false { return "Outdoor run" }
             return "Run"
         case .yoga: return "Yoga"
-        case .cycling: return "Cycling"
+        case .cycling:
+            if indoors == true { return "Indoor cycling" }
+            if indoors == false { return "Outdoor cycling" }
+            return "Cycling"
         case .hiking: return "Hiking"
         case .swimming: return "Swimming"
         case .traditionalStrengthTraining, .functionalStrengthTraining: return "Strength training"

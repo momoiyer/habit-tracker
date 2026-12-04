@@ -50,13 +50,13 @@ struct GoalsSection: View {
                         .accessibilityHidden(true)
                 }
                 if let count {
-                    Text("\(count.formatted()) of \(goal.target.formatted()) \(goal.measureLabel) · \(goal.period.title)")
+                    Text("\(count.formatted()) of \(goal.target.formatted()) \(goal.measureLabel(for: goal.target)) · \(goal.period.title)")
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("goal-progress")
                     ProgressView(value: Double(min(count, goal.target)), total: Double(goal.target))
                         .accessibilityHidden(true)
                 } else {
-                    Text("\(goal.target.formatted()) \(goal.measureLabel) · \(goal.period.title)")
+                    Text("\(goal.target.formatted()) \(goal.measureLabel(for: goal.target)) · \(goal.period.title)")
                         .foregroundStyle(.secondary)
                     Text("No progress recorded")
                         .foregroundStyle(.secondary)

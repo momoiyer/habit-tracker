@@ -17,6 +17,7 @@ enum GoalPeriod: String, Codable, CaseIterable, Identifiable {
 
 enum WorkoutGoalKind: String, Codable, CaseIterable, Identifiable {
     case anyWorkout, yoga, walk, outdoorWalk, indoorWalk
+    case cycling, indoorCycling, outdoorCycling
 
     var id: Self { self }
 
@@ -27,6 +28,21 @@ enum WorkoutGoalKind: String, Codable, CaseIterable, Identifiable {
         case .walk: "Walk"
         case .outdoorWalk: "Outdoor walk"
         case .indoorWalk: "Indoor walk"
+        case .cycling: "Cycling"
+        case .indoorCycling: "Indoor cycling"
+        case .outdoorCycling: "Outdoor cycling"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .anyWorkout: "figure.cooldown"
+        case .yoga: "figure.yoga"
+        case .walk, .outdoorWalk: "figure.walk"
+        case .indoorWalk: "figure.walk.treadmill"
+        case .cycling: "bicycle"
+        case .indoorCycling: "figure.indoor.cycle"
+        case .outdoorCycling: "figure.outdoor.cycle"
         }
     }
 
@@ -37,6 +53,9 @@ enum WorkoutGoalKind: String, Codable, CaseIterable, Identifiable {
         case .walk: workout.activity == .walking
         case .outdoorWalk: workout.activity == .walking && workout.indoors == false
         case .indoorWalk: workout.activity == .walking && workout.indoors == true
+        case .cycling: workout.activity == .cycling
+        case .indoorCycling: workout.activity == .cycling && workout.indoors == true
+        case .outdoorCycling: workout.activity == .cycling && workout.indoors == false
         }
     }
 }
@@ -77,7 +96,7 @@ struct Goal: Codable, Identifiable, Hashable {
         if let activity = habits.first(where: { $0.goalSource == source }) { return activity.icon }
         switch source {
         case .habit: return "sparkle"
-        case .workout: return "figure.cooldown"
+        case .workout(let kind): return kind.icon
         case .steps: return "shoeprints.fill"
         case .sleep: return "moon.zzz"
         }
@@ -90,6 +109,17 @@ struct Goal: Codable, Identifiable, Hashable {
     var usesDailyTotal: Bool { source == .steps || source == .sleep || countsCompletedDays }
 
     var measureLabel: String { countsCompletedDays ? "days" : measure.shortLabel }
+
+    func measureLabel(for amount: Int) -> String {
+        guard amount == 1 else { return measureLabel }
+        if countsCompletedDays { return "day" }
+        switch measure {
+        case .count: return "time"
+        case .minutes: return "min"
+        case .servings: return "serving"
+        case .steps: return "step"
+        }
+    }
 
     private func window(on date: Date, calendar: Calendar, cutoff: Date) -> Range<Date>? {
         guard let period = calendar.dateInterval(of: period.component, for: date) else { return nil }

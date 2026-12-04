@@ -108,8 +108,16 @@ struct HistoryView: View {
     private func dayButton(_ date: Date, height: CGFloat) -> some View {
         let activities = loggedActivities(on: date)
         let dayWorkouts = workouts(on: date)
-        let icons = activities.map(\.icon) + dayWorkouts.map(icon(for:))
-        let activityNames = activities.map(\.name) + dayWorkouts.map(\.title)
+        let marks = CalendarActivityMark.unique(
+            activities.map { CalendarActivityMark(kind: .source($0.source), icon: $0.icon, name: $0.name) }
+            + dayWorkouts.map { workout in
+                CalendarActivityMark(
+                    kind: workout.catalogSource.map(CalendarActivityMark.Kind.source) ?? .workoutType(workout.activity.rawValue),
+                    icon: icon(for: workout), name: workout.title
+                )
+            }
+        )
+        let activityNames = marks.map(\.name)
         let isToday = calendar.isDateInToday(date)
         let future = calendar.compare(date, to: .now, toGranularity: .day) == .orderedDescending
 
@@ -120,11 +128,11 @@ struct HistoryView: View {
                 Text(calendar.component(.day, from: date).formatted())
                     .font(.caption.weight(isToday ? .bold : .medium))
                     .foregroundStyle(isToday ? Color.accentColor : .primary)
-                if !icons.isEmpty {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(10), spacing: 2), count: min(icons.count, 3)),
+                if !marks.isEmpty {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(10), spacing: 2), count: min(marks.count, 3)),
                               alignment: .center, spacing: 3) {
-                        ForEach(icons.indices, id: \.self) { index in
-                            Image(systemName: icons[index])
+                        ForEach(marks.indices, id: \.self) { index in
+                            Image(systemName: marks[index].icon)
                                 .font(.system(size: 9, weight: .medium))
                                 .frame(width: 10, height: 11)
                         }
@@ -149,7 +157,7 @@ struct HistoryView: View {
     private func loggedActivities(on date: Date) -> [LoggedActivity] {
         let oldLogs = habits.compactMap { habit -> LoggedActivity? in
             guard habit.unit != .steps, habit.hasEntry(on: date) else { return nil }
-            return LoggedActivity(id: habit.id, name: habit.name, icon: habit.icon,
+            return LoggedActivity(id: habit.id, source: habit.goalSource, name: habit.name, icon: habit.icon,
                                   amount: habit.amount(on: date), unit: habit.unit.shortLabel)
         }
         let newLogs = entries.compactMap { entry -> LoggedActivity? in
@@ -158,18 +166,16 @@ struct HistoryView: View {
             switch goal.source {
             case .steps, .sleep: return nil
             default:
-                return LoggedActivity(id: entry.id, name: goal.title(in: habits), icon: goal.icon(in: habits),
-                                      amount: entry.amount, unit: goal.measureLabel)
+                return LoggedActivity(id: entry.id, source: goal.source, name: goal.title(in: habits), icon: goal.icon(in: habits),
+                                      amount: entry.amount, unit: goal.measureLabel(for: entry.amount))
             }
         }
         return oldLogs + newLogs
     }
 
     private func icon(for workout: HealthWorkout) -> String {
-        habits.first { activity in
-            guard case .workout(let kind) = activity.healthSource, kind != .anyWorkout else { return false }
-            return kind.matches(workout)
-        }?.icon ?? workout.icon
+        guard let source = workout.catalogSource else { return workout.icon }
+        return habits.first { $0.healthSource == source }?.icon ?? workout.icon
     }
 
     private func workouts(on date: Date) -> [HealthWorkout] {
@@ -208,8 +214,25 @@ struct HistoryView: View {
     }
 }
 
+struct CalendarActivityMark {
+    enum Kind: Hashable {
+        case source(GoalSource)
+        case workoutType(UInt)
+    }
+
+    let kind: Kind
+    let icon: String
+    let name: String
+
+    static func unique(_ marks: [Self]) -> [Self] {
+        var seen = Set<Kind>()
+        return marks.filter { seen.insert($0.kind).inserted }
+    }
+}
+
 private struct LoggedActivity: Identifiable {
     let id: UUID
+    let source: GoalSource
     let name: String
     let icon: String
     let amount: Int

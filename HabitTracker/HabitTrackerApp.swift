@@ -26,6 +26,10 @@ struct HabitTrackerApp: App {
         WindowGroup {
             TodayView(store: store, goals: goals)
                 .defaultAppStorage(preferences)
+                .task(id: store.loadFailed || goals.loadFailed) {
+                    guard !store.loadFailed else { return }
+                    try? goals.applyStarterGoals(activities: store.allActivities)
+                }
         }
     }
 }
