@@ -24,7 +24,13 @@ struct GoalEditor: View {
         _target = State(initialValue: goal?.target ?? 1)
     }
 
-    private var availableUnits: [ActivityUnit] { Self.units(for: source, habits: habits) }
+    private var availableUnits: [ActivityUnit] {
+        if let goal {
+            if case .habit = goal.source { return [goal.measure] }
+            if store.entries.contains(where: { $0.goalID == goal.id }) { return [goal.measure] }
+        }
+        return Self.units(for: source, habits: habits)
+    }
 
     private static func units(for source: GoalSource, habits: [Habit]) -> [ActivityUnit] {
         switch source {
@@ -33,6 +39,8 @@ struct GoalEditor: View {
             return preferred == .minutes ? [.minutes, .count] : [.count, .minutes]
         case .steps:
             return [.steps]
+        case .sleep:
+            return [.minutes]
         case .habit(let id):
             return [habits.first { $0.id == id }?.unit ?? .count]
         }
@@ -56,7 +64,8 @@ struct GoalEditor: View {
     }
 
     private var suggestedTarget: Int {
-        if measure == .steps { return 5_000 }
+        if measure == .steps { return 10_000 }
+        if source == .sleep { return 480 }
         if measure == .count { return 1 }
         return habits.first { $0.goalSource == source }?.increment ?? (measure == .minutes ? 15 : 1)
     }

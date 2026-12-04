@@ -2,8 +2,7 @@ import SwiftUI
 
 struct ActivitiesView: View {
     let store: HabitStore
-    @State private var showingAdd = false
-    @State private var pinFailed = false
+    @State private var selection: EditorSelection?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -15,12 +14,14 @@ struct ActivitiesView: View {
                 Button("Try again", action: store.reload)
             } else {
                 Button {
-                    showingAdd = true
+                    selection = EditorSelection(activity: nil)
                 } label: {
                     Label("Add activity", systemImage: "plus")
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
+                .accessibilityIdentifier("add-activity")
+
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(store.allActivities) { activity in
                         activityRow(activity)
@@ -30,65 +31,68 @@ struct ActivitiesView: View {
                 .background(.background, in: RoundedRectangle(cornerRadius: 16))
             }
         }
-        .sheet(isPresented: $showingAdd) {
-            ActivityEditor(store: store, addingHabit: false)
-        }
-        .alert("Couldn’t update your pinned activities", isPresented: $pinFailed) {
-            Button("OK", role: .cancel) {}
+        .sheet(item: $selection) { selection in
+            ActivityEditor(store: store, activity: selection.activity)
         }
     }
 
     private func activityRow(_ activity: Habit) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: activity.icon)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Color("AccentColor"))
-                .frame(width: 24)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(activity.name)
-                    .font(.headline)
-                if activity.healthSource != nil {
-                    Text("Apple Health · \(activity.unit.title)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("\(activity.increment.formatted()) \(activity.unit.shortLabel) per tap")
+        Button {
+            selection = EditorSelection(activity: activity)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: activity.icon)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color("AccentColor"))
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(activity.name)
+                        .font(.headline)
+                    Text(activity.unit.title)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
-            Spacer(minLength: 4)
-            if activity.healthSource == nil {
-                Button {
-                    do {
-                        try store.setPinned(!activity.isPinned, for: activity.id)
-                    } catch {
-                        pinFailed = true
-                    }
-                } label: {
-                    Image(systemName: activity.isPinned ? "pin.fill" : "pin")
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(activity.isPinned ? "Unpin \(activity.name)" : "Pin \(activity.name)")
-            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 12)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Edit \(activity.name)")
+        .accessibilityValue(activity.unit.title)
+    }
+
+    private struct EditorSelection: Identifiable {
+        let id = UUID()
+        let activity: Habit?
     }
 }
 
-struct ActivityEditor: View {
+private struct ActivityEditor: View {
     let store: HabitStore
-    let addingHabit: Bool
+    let activity: Habit?
 
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var unit: ActivityUnit = .count
-    @State private var increment = 1
+    @State private var name: String
+    @State private var unit: ActivityUnit
+    @State private var increment: Int
+    @State private var icon: String
     @State private var saveFailed = false
+
+    init(store: HabitStore, activity: Habit?) {
+        self.store = store
+        self.activity = activity
+        _name = State(initialValue: activity?.name ?? "")
+        _unit = State(initialValue: activity?.unit ?? .count)
+        _increment = State(initialValue: activity?.increment ?? 1)
+        _icon = State(initialValue: activity?.icon ?? "sparkle")
+    }
 
     private var incrementLimit: Int {
         switch unit {
@@ -101,18 +105,28 @@ struct ActivityEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField(addingHabit ? "Habit name" : "Activity name", text: $name)
-                Picker("Unit", selection: $unit) {
-                    ForEach(ActivityUnit.allCases, id: \.self) { unit in
-                        Text(unit.title).tag(unit)
+                TextField("Activity name", text: $name)
+                    .accessibilityIdentifier("activity-name")
+                NavigationLink {
+                    ActivityIconPicker(selection: $icon)
+                } label: {
+                    LabeledContent("Icon") {
+                        Image(systemName: icon)
+                            .foregroundStyle(Color("AccentColor"))
                     }
                 }
-                Stepper(value: $increment, in: 1...incrementLimit, step: unit == .steps ? 100 : 1) {
-                    LabeledContent("Per tap", value: increment.formatted())
+                .accessibilityValue(ActivityIconPicker.name(for: icon))
+                .accessibilityIdentifier("activity-icon-picker")
+
+                if activity?.healthSource != nil {
+                    LabeledContent("Unit", value: unit.title)
+                    Text("Apple Health supplies measurements for this activity.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    manualFields
                 }
-                Text("Daily adds this amount when you tap Log.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+
                 if saveFailed {
                     Text("Couldn’t save the activity. Try again.")
                 }
@@ -124,23 +138,102 @@ struct ActivityEditor: View {
                 case .steps: increment = 1_000
                 }
             }
-            .navigationTitle(addingHabit ? "Add habit" : "Add activity")
+            .navigationTitle(activity == nil ? "Add activity" : "Edit activity")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(addingHabit ? "Pin habit" : "Save activity") {
-                        do {
-                            try store.add(name, unit: unit, increment: increment)
-                            dismiss()
-                        } catch {
-                            saveFailed = true
-                        }
-                    }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Save", action: save)
+                        .accessibilityIdentifier("save-activity")
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
+    }
+
+    private var manualFields: some View {
+        Section {
+            if activity?.hasHistory == true {
+                LabeledContent("Unit", value: unit.title)
+            } else {
+                Picker("Unit", selection: $unit) {
+                    ForEach(ActivityUnit.allCases) { unit in
+                        Text(unit.title).tag(unit)
+                    }
+                }
+            }
+            Stepper(value: $increment, in: 1...incrementLimit, step: unit == .steps ? 100 : 1) {
+                LabeledContent("Default amount", value: increment.formatted())
+            }
+        } footer: {
+            if activity?.hasHistory == true {
+                Text("This activity already has entries in \(unit.shortLabel). Add a new activity to track a different unit.")
+            }
+        }
+    }
+
+    private func save() {
+        do {
+            if let activity {
+                try store.updateActivity(id: activity.id, name: name, unit: unit, increment: increment, icon: icon)
+            } else {
+                try store.add(name, unit: unit, increment: increment, icon: icon)
+            }
+            dismiss()
+        } catch {
+            saveFailed = true
+        }
+    }
+}
+
+private struct ActivityIconPicker: View {
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+
+    private static let choices: [(symbol: String, name: String)] = [
+        ("sparkle", "Sparkle"), ("figure.yoga", "Yoga"), ("figure.walk", "Walk"),
+        ("figure.walk.motion", "Indoor walk"), ("shoeprints.fill", "Footprints"),
+        ("figure.run", "Run"), ("bicycle", "Bicycle"), ("dumbbell", "Strength"),
+        ("figure.cooldown", "Stretch"), ("brain.head.profile", "Meditation"),
+        ("pill", "Pill"), ("cross.case", "Medicine"), ("drop", "Water"),
+        ("drop.circle", "Water drop"), ("cup.and.saucer", "Cup"), ("fork.knife", "Meal"),
+        ("book.closed", "Book"), ("pencil", "Pencil"), ("shower", "Shower"),
+        ("heart", "Heart"), ("moon.zzz", "Sleep"), ("sun.max", "Sun"),
+        ("leaf", "Leaf"), ("music.note", "Music"), ("flame", "Flame")
+    ]
+
+    static func name(for symbol: String) -> String {
+        choices.first { $0.symbol == symbol }?.name ?? "Custom icon"
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 60), spacing: 12)], spacing: 12) {
+                ForEach(Self.choices, id: \.symbol) { choice in
+                    Button {
+                        selection = choice.symbol
+                        dismiss()
+                    } label: {
+                        Image(systemName: choice.symbol)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Color("AccentColor"))
+                            .frame(maxWidth: .infinity, minHeight: 56)
+                            .background(
+                                Color("AccentColor").opacity(selection == choice.symbol ? 0.20 : 0.07),
+                                in: RoundedRectangle(cornerRadius: 12)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(choice.name)
+                    .accessibilityIdentifier("activity-icon-\(choice.symbol)")
+                    .accessibilityAddTraits(selection == choice.symbol ? .isSelected : [])
+                }
+            }
+            .padding(20)
+        }
+        .navigationTitle("Choose an icon")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

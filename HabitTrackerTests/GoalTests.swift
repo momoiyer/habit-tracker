@@ -65,23 +65,41 @@ final class GoalTests: XCTestCase {
         XCTAssertEqual(goal.workoutWindow(on: day(4), calendar: travelCalendar)?.lowerBound, day(3))
     }
 
-    func testSuggestedManualMinutesAccumulateAndUndoSurvivesReload() throws {
+    func testGoalEntryMigrationPersistenceAndRemoval() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let store = HabitStore(directory: directory)
-        let activity = try XCTUnwrap(store.allActivities.first { $0.name == "Meditation" })
-        let date = day(4, hour: 12)
-        let key = Habit.dayKey(for: date, calendar: calendar)
-        let goal = Goal(source: .habit(activity.id), period: .daily, target: 20,
-                        startDate: day(4), unit: .minutes)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let date = Date()
+        let goal = Goal(source: .workout(.outdoorWalk), period: .daily, target: 30,
+                        startDate: date, unit: .minutes)
+        try JSONEncoder().encode([goal]).write(to: directory.appendingPathComponent("goals.json"))
+        let store = GoalStore(directory: directory)
+        XCTAssertEqual(store.goals, [goal])
+        try store.addEntry(goal: goal, amount: 10, date: date)
+        try store.addEntry(goal: goal, amount: 5, date: date)
 
-        try store.logIncrement(for: activity.id, day: key)
-        try store.logIncrement(for: activity.id, day: key)
-        XCTAssertEqual(goal.habitProgress(try XCTUnwrap(store.habits.first), on: date, calendar: calendar), 20)
-        try store.undoIncrement(for: activity.id, day: key)
+        let reloaded = GoalStore(directory: directory)
+        let progress = GoalProgressData()
+        XCTAssertEqual(progress.amount(for: goal, habits: [], entries: reloaded.entries, on: date), 15)
+        try reloaded.removeEntry(try XCTUnwrap(reloaded.entries.first).id)
+        XCTAssertEqual(progress.amount(for: goal, habits: [], entries: reloaded.entries, on: date), 5)
+        try reloaded.remove(goal.id)
+        XCTAssertEqual(GoalStore(directory: directory).entries.first?.goalID, goal.id)
+    }
 
-        let reloaded = HabitStore(directory: directory)
-        XCTAssertEqual(goal.habitProgress(try XCTUnwrap(reloaded.habits.first), on: date, calendar: calendar), 10)
+    func testDailyMetricEntryOverridesOnlyItsDayAndGoal() {
+        let goal = Goal(source: .steps, period: .weekly, target: 50_000, startDate: day(7), unit: .steps)
+        let separate = Goal(source: .steps, period: .weekly, target: 45_000, startDate: day(7), unit: .steps)
+        let progress = GoalProgressData(steps: [day(7): 7_000, day(8): 8_000])
+        let manual = GoalEntry(goal: goal, date: day(8), amount: 9_000)
+        XCTAssertEqual(progress.amount(for: goal, habits: [], entries: [manual], on: day(8), calendar: calendar), 16_000)
+        XCTAssertEqual(progress.amount(for: separate, habits: [], entries: [manual], on: day(8), calendar: calendar), 15_000)
+    }
+
+    func testSleepGoalUsesWholeMinutes() {
+        let goal = Goal(source: .sleep, period: .daily, target: 480, startDate: day(4), unit: .minutes)
+        let progress = GoalProgressData(sleep: [day(4): 419 * 60 + 40])
+        XCTAssertEqual(progress.amount(for: goal, habits: [], entries: [], on: day(4), calendar: calendar), 419)
     }
 
     func testWorkoutMinutesUseDurationsAndDeduplicate() {
@@ -91,5 +109,17 @@ final class GoalTests: XCTestCase {
         let goal = Goal(source: .workout(.yoga), period: .daily, target: 30,
                         startDate: day(4), unit: .minutes)
         XCTAssertEqual(goal.workoutCount([workout, workout], on: day(4, hour: 12), calendar: calendar), 15)
+    }
+
+    func testManualEntryStaysOnItsRecordedCalendarDayAfterTravel() {
+        var travel = calendar
+        travel.timeZone = TimeZone(secondsFromGMT: -8 * 3600)!
+        let goal = Goal(source: .sleep, period: .daily, target: 480, startDate: day(4),
+                        startTimeZone: calendar.timeZone, unit: .minutes)
+        let entry = GoalEntry(goal: goal, date: day(4), amount: 420, timeZone: calendar.timeZone)
+        let localNoon = travel.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 12))!
+        XCTAssertEqual(entry.day(in: travel), travel.startOfDay(for: localNoon))
+        XCTAssertEqual(GoalProgressData().amount(for: goal, habits: [], entries: [entry],
+                                                on: localNoon, calendar: travel), 420)
     }
 }

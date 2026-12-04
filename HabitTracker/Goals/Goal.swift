@@ -45,6 +45,7 @@ enum GoalSource: Codable, Hashable {
     case habit(UUID)
     case workout(WorkoutGoalKind)
     case steps
+    case sleep
 }
 
 struct Goal: Codable, Identifiable, Hashable {
@@ -61,6 +62,32 @@ struct Goal: Codable, Identifiable, Hashable {
         if case .habit = source { return unit == nil }
         return false
     }
+
+    func title(in habits: [Habit]) -> String {
+        if let activity = habits.first(where: { $0.goalSource == source }) { return activity.name }
+        switch source {
+        case .habit: return "Activity"
+        case .workout(let kind): return kind.title
+        case .steps: return "Steps"
+        case .sleep: return "Sleep"
+        }
+    }
+
+    func icon(in habits: [Habit]) -> String {
+        if let activity = habits.first(where: { $0.goalSource == source }) { return activity.icon }
+        switch source {
+        case .habit: return "sparkle"
+        case .workout: return "figure.cooldown"
+        case .steps: return "shoeprints.fill"
+        case .sleep: return "moon.zzz"
+        }
+    }
+
+    func isActive(on day: Date) -> Bool {
+        habitWindow(on: day) != nil
+    }
+
+    var usesDailyTotal: Bool { source == .steps || source == .sleep || countsCompletedDays }
 
     var measureLabel: String { countsCompletedDays ? "days" : measure.shortLabel }
 

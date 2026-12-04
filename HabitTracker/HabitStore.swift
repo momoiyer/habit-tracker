@@ -22,16 +22,15 @@ struct Habit: Codable, Identifiable {
     var completions: Set<String> = []
     var configuredUnit: ActivityUnit?
     var configuredIncrement: Int?
-    var configuredPinned: Bool?
     var entries: [String: [Int]]?
     var seedIcon: String?
+    var configuredIcon: String?
     var healthSource: GoalSource?
 
     var unit: ActivityUnit { configuredUnit ?? .count }
     var increment: Int { configuredIncrement ?? 1 }
-    var icon: String { seedIcon ?? "sparkle" }
-    var isSeeded: Bool { seedIcon != nil }
-    var isPinned: Bool { configuredPinned ?? !isSeeded }
+    var icon: String { configuredIcon ?? seedIcon ?? "sparkle" }
+    var hasHistory: Bool { !completions.isEmpty || entries?.isEmpty == false }
     var goalSource: GoalSource { healthSource ?? .habit(id) }
 
     func amount(on date: Date, calendar: Calendar = .current) -> Int {
@@ -58,9 +57,9 @@ struct Habit: Codable, Identifiable {
     }
 
     static let seeds = [
-        seed(1, "Yoga", "figure.cooldown", .minutes, 15, health: .workout(.yoga)),
+        seed(1, "Yoga", "figure.yoga", .minutes, 15, health: .workout(.yoga)),
         seed(2, "Outdoor walk", "figure.walk", .minutes, 20, health: .workout(.outdoorWalk)),
-        seed(3, "Indoor walk", "figure.walk.motion", .minutes, 20, health: .workout(.indoorWalk)),
+        seed(3, "Indoor walk", "figure.indoor.walk", .minutes, 20, health: .workout(.indoorWalk)),
         seed(4, "Meditation", "brain.head.profile", .minutes, 10),
         seed(5, "Supplements", "pill"),
         seed(6, "Steps", "shoeprints.fill", .steps, 500, health: .steps),
@@ -70,7 +69,9 @@ struct Habit: Codable, Identifiable {
         seed(10, "Chia water", "drop.circle", .servings),
         seed(11, "Journaling", "book.closed"),
         seed(12, "Shower", "shower"),
-        seed(13, "Cardio", "heart", .minutes, 20)
+        seed(13, "Cardio", "heart", .minutes, 20),
+        seed(14, "Sleep", "moon.zzz", .minutes, 480, health: .sleep),
+        seed(15, "Workout", "figure.strengthtraining.traditional", .minutes, 30, health: .workout(.anyWorkout))
     ]
 
     static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
@@ -107,42 +108,26 @@ final class HabitStore {
         }
     }
 
-    func add(_ name: String, unit: ActivityUnit = .count, increment: Int = 1) throws {
+    func add(_ name: String, unit: ActivityUnit = .count, increment: Int = 1, icon: String = "sparkle") throws {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         var habit = Habit(name: title)
         habit.configuredUnit = unit
         habit.configuredIncrement = max(1, increment)
+        habit.configuredIcon = icon
         try save(habits + [habit])
     }
 
-    func setPinned(_ pinned: Bool, for id: Habit.ID) throws {
-        guard var activity = allActivities.first(where: { $0.id == id }), activity.healthSource == nil else {
-            return
+    func updateActivity(id: Habit.ID, name: String, unit: ActivityUnit, increment: Int, icon: String) throws {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, var activity = allActivities.first(where: { $0.id == id }) else { return }
+        guard unit == activity.unit || (activity.healthSource == nil && !activity.hasHistory) else {
+            throw CocoaError(.validationMissingMandatoryProperty)
         }
-        activity.configuredPinned = pinned
-        try saveActivity(activity)
-    }
-
-    func logIncrement(for id: Habit.ID, day: String) throws {
-        guard let activity = allActivities.first(where: { $0.id == id }) else { return }
-        try updateEntries(for: id, day: day) { $0 + [activity.increment] }
-    }
-
-    func undoIncrement(for id: Habit.ID, day: String) throws {
-        try updateEntries(for: id, day: day) { Array($0.dropLast()) }
-    }
-
-    private func updateEntries(for id: Habit.ID, day: String, transform: ([Int]) -> [Int]) throws {
-        guard var activity = allActivities.first(where: { $0.id == id }), activity.healthSource == nil else {
-            return
-        }
-        let existing = activity.entries?[day] ?? (activity.completions.contains(day) ? [1] : [])
-        var entries = activity.entries ?? [:]
-        let updatedEntries = transform(existing)
-        entries[day] = updatedEntries.isEmpty ? nil : updatedEntries
-        activity.entries = entries
-        activity.completions.remove(day)
+        activity.name = title
+        activity.configuredUnit = unit
+        activity.configuredIncrement = max(1, increment)
+        activity.configuredIcon = icon
         try saveActivity(activity)
     }
 

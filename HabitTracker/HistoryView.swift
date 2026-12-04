@@ -2,12 +2,14 @@ import SwiftUI
 
 struct HistoryView: View {
     let habits: [Habit]
+    let goals: [Goal]
+    let entries: [GoalEntry]
 
     @AppStorage("hasRequestedAppleHealth") private var hasRequestedAccess = false
     @Environment(\.calendar) private var calendar
     @Environment(\.scenePhase) private var scenePhase
     @State private var month = Date.now
-    @State private var selectedDate = Date.now
+    @State private var selectedDay: DaySelection?
     @State private var reader = AppleHealthReader()
     @State private var workoutSnapshot: WorkoutSnapshot?
 
@@ -18,17 +20,22 @@ struct HistoryView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    monthCalendar
-                    selectedDay
+            GeometryReader { geometry in
+                ScrollView {
+                    monthCalendar(height: geometry.size.height - 24)
+                        .frame(maxWidth: 660)
+                        .padding(12)
+                        .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: 520, alignment: .leading)
-                .padding()
-                .frame(maxWidth: .infinity)
             }
             .background(Color("AccentColor").opacity(0.08).ignoresSafeArea())
             .navigationTitle("History")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .sheet(item: $selectedDay) { day in
+            ActivityDaySheet(date: day.date, activities: loggedActivities(on: day.date),
+                             workouts: workouts(on: day.date), iconForWorkout: icon(for:), reader: reader,
+                             loadingWorkouts: canReadWorkouts && workoutSnapshot?.month != visibleMonth)
         }
         .task(id: MonthRead(month: visibleMonth, enabled: canReadWorkouts)) {
             guard canReadWorkouts, let month = visibleMonth,
@@ -44,8 +51,12 @@ struct HistoryView: View {
         }
     }
 
-    private var monthCalendar: some View {
-        VStack(spacing: 10) {
+    private func monthCalendar(height: CGFloat) -> some View {
+        let days = monthDays
+        let weeks = max(1, (days.count + 6) / 7)
+        let dayHeight = max(50, (height - 100) / CGFloat(weeks))
+
+        return VStack(spacing: 8) {
             HStack {
                 monthButton("Previous month", symbol: "chevron.left", offset: -1)
                 Spacer()
@@ -58,51 +69,25 @@ struct HistoryView: View {
                     .disabled(calendar.isDate(month, equalTo: .now, toGranularity: .month))
             }
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7), spacing: 4) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 1, alignment: .top), count: 7),
+                      alignment: .center, spacing: 1) {
                 ForEach(weekdaySymbols.indices, id: \.self) { index in
                     Text(weekdaySymbols[index])
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
-                ForEach(monthDays.indices, id: \.self) { index in
-                    if let date = monthDays[index] {
-                        dayButton(date)
+                ForEach(days.indices, id: \.self) { index in
+                    if let date = days[index] {
+                        dayButton(date, height: dayHeight)
                     } else {
-                        Color.clear.frame(height: 48).accessibilityHidden(true)
+                        Color.clear.frame(height: dayHeight).accessibilityHidden(true)
                     }
                 }
             }
         }
-        .padding(6)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
-    }
-
-    private var selectedDay: some View {
-        let entries = habits.filter { $0.hasEntry(on: selectedDate) }
-        let today = calendar.isDateInToday(selectedDate)
-
-        return VStack(alignment: .leading, spacing: 12) {
-            Text(selectedDate, format: .dateTime.weekday(.wide).month(.wide).day())
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-
-            if entries.isEmpty {
-                Text("No activities logged for this date.")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(entries) { habit in
-                    LabeledContent {
-                        Text(habit.amount(on: selectedDate).formatted() + " " + habit.unit.shortLabel)
-                    } label: {
-                        Label(habit.name, systemImage: habit.icon)
-                    }
-                }
-            }
-
-            Divider()
-            AppleHealthSection(date: selectedDate, isToday: today)
-        }
+        .padding(5)
+        .background(.background, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var weekdaySymbols: [String] {
@@ -112,7 +97,7 @@ struct HistoryView: View {
     }
 
     private var monthDays: [Date?] {
-        guard let start = calendar.dateInterval(of: .month, for: month)?.start,
+        guard let start = visibleMonth?.start,
               let range = calendar.range(of: .day, in: .month, for: month) else { return [] }
         let leading = (calendar.component(.weekday, from: start) - calendar.firstWeekday + 7) % 7
         return Array(repeating: nil, count: leading) + range.map {
@@ -120,55 +105,96 @@ struct HistoryView: View {
         }
     }
 
-    private func dayButton(_ date: Date) -> some View {
-        let entries = habits.filter { $0.hasEntry(on: date) }
-        let workouts = workouts(on: date)
-        let markCount = entries.count + workouts.count
-        let selected = calendar.isDate(date, inSameDayAs: selectedDate)
+    private func dayButton(_ date: Date, height: CGFloat) -> some View {
+        let activities = loggedActivities(on: date)
+        let dayWorkouts = workouts(on: date)
+        let icons = activities.map(\.icon) + dayWorkouts.map(icon(for:))
+        let activityNames = activities.map(\.name) + dayWorkouts.map(\.title)
+        let isToday = calendar.isDateInToday(date)
         let future = calendar.compare(date, to: .now, toGranularity: .day) == .orderedDescending
 
         return Button {
-            selectedDate = date
+            selectedDay = DaySelection(date: date)
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 5) {
                 Text(calendar.component(.day, from: date).formatted())
-                    .fontWeight(selected ? .semibold : .regular)
-                if let symbol = calendarSymbol(entries: entries, workouts: workouts) {
-                    Image(systemName: symbol)
-                        .font(.caption2)
-                        .foregroundStyle(Color.accentColor)
+                    .font(.caption.weight(isToday ? .bold : .medium))
+                    .foregroundStyle(isToday ? Color.accentColor : .primary)
+                if !icons.isEmpty {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(10), spacing: 2), count: min(icons.count, 3)),
+                              alignment: .center, spacing: 3) {
+                        ForEach(icons.indices, id: \.self) { index in
+                            Image(systemName: icons[index])
+                                .font(.system(size: 9, weight: .medium))
+                                .frame(width: 10, height: 11)
+                        }
+                    }
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Color.accentColor.opacity(selected ? 0.15 : 0), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .top)
+            .background(Color.accentColor.opacity(isToday ? 0.12 : 0.025), in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .opacity(future ? 0.45 : 1)
         .disabled(future)
         .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
-        .accessibilityValue(markCount == 0 ? "No activities shown" : "\(markCount) activities")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityValue(activityNames.isEmpty ? "No activities shown" : activityNames.formatted(.list(type: .and)))
+        .accessibilityHint("Shows activity details")
+    }
+
+    private func loggedActivities(on date: Date) -> [LoggedActivity] {
+        let oldLogs = habits.compactMap { habit -> LoggedActivity? in
+            guard habit.unit != .steps, habit.hasEntry(on: date) else { return nil }
+            return LoggedActivity(id: habit.id, name: habit.name, icon: habit.icon,
+                                  amount: habit.amount(on: date), unit: habit.unit.shortLabel)
+        }
+        let newLogs = entries.compactMap { entry -> LoggedActivity? in
+            guard calendar.isDate(date, inSameDayAs: entry.day(in: calendar)) else { return nil }
+            let goal = goals.first { $0.id == entry.goalID } ?? entry.goal
+            switch goal.source {
+            case .steps, .sleep: return nil
+            default:
+                return LoggedActivity(id: entry.id, name: goal.title(in: habits), icon: goal.icon(in: habits),
+                                      amount: entry.amount, unit: goal.measureLabel)
+            }
+        }
+        return oldLogs + newLogs
+    }
+
+    private func icon(for workout: HealthWorkout) -> String {
+        habits.first { activity in
+            guard case .workout(let kind) = activity.healthSource, kind != .anyWorkout else { return false }
+            return kind.matches(workout)
+        }?.icon ?? workout.icon
     }
 
     private func workouts(on date: Date) -> [HealthWorkout] {
         guard hasRequestedAccess, let workoutSnapshot, workoutSnapshot.month == visibleMonth else { return [] }
-        return workoutSnapshot.byDay[date, default: []]
+        return workoutSnapshot.byDay[calendar.startOfDay(for: date), default: []]
     }
 
-    private func calendarSymbol(entries: [Habit], workouts: [HealthWorkout]) -> String? {
-        if entries.count + workouts.count > 1 { return "circle.grid.2x2" }
-        if let entry = entries.first { return entry.icon }
-        guard let workout = workouts.first else { return nil }
-
-        return switch workout.activity {
-        case .walking: workout.indoors == true ? "figure.indoor.walk" : "figure.walk"
-        case .yoga: "figure.yoga"
-        case .running: "figure.run"
-        case .cycling: "bicycle"
-        case .hiking: "figure.hiking"
-        case .swimming: "figure.pool.swim"
-        default: "figure.cooldown"
+    private func monthButton(_ title: String, symbol: String, offset: Int) -> some View {
+        Button {
+            guard let start = visibleMonth?.start,
+                  let destination = calendar.date(byAdding: .month, value: offset, to: start)
+            else { return }
+            month = destination
+        } label: {
+            Image(systemName: symbol)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    private struct DaySelection: Identifiable {
+        let date: Date
+        var id: Date { date }
     }
 
     private struct MonthRead: Equatable {
@@ -180,22 +206,83 @@ struct HistoryView: View {
         let month: DateInterval
         let byDay: [Date: [HealthWorkout]]
     }
+}
 
-    private func monthButton(_ title: String, symbol: String, offset: Int) -> some View {
-        Button {
-            guard let start = calendar.dateInterval(of: .month, for: month)?.start,
-                  let destination = calendar.date(byAdding: .month, value: offset, to: start)
-            else { return }
-            month = destination
-            selectedDate = calendar.isDate(destination, equalTo: .now, toGranularity: .month)
-                ? calendar.startOfDay(for: .now)
-                : destination
-        } label: {
-            Image(systemName: symbol)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+private struct LoggedActivity: Identifiable {
+    let id: UUID
+    let name: String
+    let icon: String
+    let amount: Int
+    let unit: String
+}
+
+private struct ActivityDaySheet: View {
+    let date: Date
+    let activities: [LoggedActivity]
+    let workouts: [HealthWorkout]
+    let iconForWorkout: (HealthWorkout) -> String
+    let reader: AppleHealthReader
+    let loadingWorkouts: Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var walkSteps: [UUID: Int] = [:]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if loadingWorkouts {
+                    ProgressView("Reading workouts")
+                } else if activities.isEmpty && workouts.isEmpty {
+                    Text("No activities available for this date.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(activities) { activity in
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(activity.name)
+                            Text("\(activity.amount.formatted()) \(activity.unit)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: activity.icon)
+                    }
+                }
+                ForEach(workouts) { workout in
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(workout.title)
+                            Text(Duration.seconds(workout.duration).formatted(.units(allowed: [.hours, .minutes], width: .narrow)))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            if let steps = walkSteps[workout.id] {
+                                Label("\(steps.formatted()) steps", systemImage: "shoeprints.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: iconForWorkout(workout))
+                    }
+                }
+            }
+            .navigationTitle(date.formatted(.dateTime.month(.wide).day()))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .task(id: workouts.map(\.id)) {
+            for workout in workouts where workout.activity == .walking {
+                guard !Task.isCancelled else { return }
+                if let steps = try? await reader.readWorkoutSteps(workout.id), !Task.isCancelled {
+                    walkSteps[workout.id] = steps
+                }
+            }
+        }
     }
 }

@@ -10,26 +10,25 @@ struct TodayView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = .daily
     @State private var selectedDay: Date?
-    @State private var showingAddHabit = false
-    @State private var updateFailed = false
+    @State private var entryDate: EntryDate?
+    @State private var refreshID = UUID()
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             page(at: context.date)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    tabBar
-                }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            tabBar
         }
         .preferredColorScheme(usesDarkMode ? .dark : .light)
         .tint(Color("AccentColor"))
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active && store.loadFailed { store.reload() }
+            guard phase == .active else { return }
+            if store.loadFailed { store.reload() }
+            if goals.loadFailed { goals.reload() }
         }
-        .sheet(isPresented: $showingAddHabit) {
-            ActivityEditor(store: store, addingHabit: true)
-        }
-        .alert("Couldn’t update this activity", isPresented: $updateFailed) {
-            Button("OK", role: .cancel) {}
+        .sheet(item: $entryDate) { entry in
+            GoalEntrySheet(store: goals, habits: store.allActivities, date: entry.date)
         }
     }
 
@@ -40,6 +39,7 @@ struct TodayView: View {
             pageScroll {
                 daily(at: now)
             }
+            .refreshable { refreshID = UUID() }
         case .activities:
             pageScroll {
                 ActivitiesView(store: store)
@@ -56,7 +56,7 @@ struct TodayView: View {
         case .settings:
             SettingsView()
         case .history:
-            HistoryView(habits: store.allActivities)
+            HistoryView(habits: store.allActivities, goals: goals.goals, entries: goals.entries)
         }
     }
 
@@ -80,13 +80,7 @@ struct TodayView: View {
 
         return VStack(alignment: .leading, spacing: 26) {
             HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(day, format: dynamicTypeSize.isAccessibilitySize
-                         ? .dateTime.weekday(.abbreviated).month(.abbreviated).day()
-                         : .dateTime.weekday(.wide).month(.wide).day())
-                        .foregroundStyle(.secondary)
-                    pageTitle(isToday ? "Today" : "Daily")
-                }
+                pageTitle(isToday ? "Today" : "Daily")
                 Spacer(minLength: 0)
                 themeButton
             }
@@ -96,11 +90,8 @@ struct TodayView: View {
             if store.loadFailed {
                 loadError
             } else {
-                habitsSection(day: day, evaluationDate: evaluationDate)
-                automaticGoals(on: evaluationDate)
+                dailyGoals(on: evaluationDate)
             }
-
-            AppleHealthSection(date: day, isToday: isToday)
         }
     }
 
@@ -157,162 +148,102 @@ struct TodayView: View {
         .accessibilityIdentifier("theme-toggle")
     }
 
-    private func habitsSection(day: Date, evaluationDate: Date) -> some View {
-        let activities = store.allActivities.filter { habit in
-            habit.healthSource == nil && (
-                habit.isPinned || habit.hasEntry(on: day) || !activeGoals(for: habit, on: evaluationDate).isEmpty
-            )
-        }
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Your activities")
-                .font(.title2.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            if activities.isEmpty {
-                Text("Add a habit or create a goal to start tracking.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(activities) { habit in
-                activityRow(habit, day: day, goals: activeGoals(for: habit, on: evaluationDate),
-                            evaluationDate: evaluationDate)
-            }
-            Button {
-                showingAddHabit = true
-            } label: {
-                Label("Add habit", systemImage: "plus")
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-        }
-    }
-
     @ViewBuilder
-    private func automaticGoals(on date: Date) -> some View {
-        let active = goals.goals.filter { goal in
-            switch goal.source {
-            case .habit: false
-            case .workout, .steps: goal.workoutWindow(on: date) != nil
-            }
+    private func dailyGoals(on date: Date) -> some View {
+        let active = GoalPeriod.allCases.flatMap { period in
+            goals.goals.filter { $0.period == period && $0.isActive(on: date) }
         }
-        if !active.isEmpty {
+        let activities = store.allActivities
+        if goals.loadFailed {
+            Text("Couldn’t load your goals.")
+                .foregroundStyle(.secondary)
+            Button("Try again", action: goals.reload)
+        } else if active.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Automatic goals")
-                    .font(.title2.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(active) { goal in
-                    let activity = store.allActivities.first { $0.goalSource == goal.source }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Label(activity?.name ?? automaticGoalTitle(goal.source),
-                              systemImage: activity?.icon ?? "heart")
-                            .font(.headline)
-                        Text("\(goal.target.formatted()) \(goal.measureLabel) · \(goal.period.title)")
-                            .font(.subheadline)
-                        Text("Tracked by Apple Health")
-                            .font(.footnote)
+                Text("No goals for this day")
+                    .font(.headline)
+                Text("Set a goal to see your progress here.")
+                    .foregroundStyle(.secondary)
+                Button("Go to Goals") { tab = .goals }
+                    .buttonStyle(.bordered)
+            }
+        } else {
+            GoalProgressSummary(
+                goals: active, habits: activities, date: date, entries: goals.entries, refreshID: refreshID
+            ) { progress in
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(active) { goal in
+                        goalCard(goal, activities: activities, progress: progress[goal.id])
                     }
-                    .foregroundStyle(.primary)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.background, in: RoundedRectangle(cornerRadius: 16))
                 }
             }
-        }
-    }
-
-    private func automaticGoalTitle(_ source: GoalSource) -> String {
-        switch source {
-        case .workout(let kind): kind.title
-        case .steps: "Steps"
-        case .habit: "Activity"
-        }
-    }
-
-    private func activeGoals(for habit: Habit, on date: Date) -> [Goal] {
-        goals.goals.filter { $0.source == .habit(habit.id) && $0.habitWindow(on: date) != nil }
-    }
-
-    private func activityRow(_ habit: Habit, day: Date, goals: [Goal], evaluationDate: Date) -> some View {
-        let amount = habit.amount(on: day)
-        let done = amount > 0
-        let canLogMore = habit.unit != .count || habit.increment > 1 || goals.contains { $0.target > 1 }
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
-                activityDetail(habit, amount: amount, goals: goals, evaluationDate: evaluationDate)
-                    .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 0)
-                activityActions(habit, day: day, done: done, canLogMore: canLogMore)
+            Button {
+                entryDate = EntryDate(date: date)
+            } label: {
+                Label("Add manual entry", systemImage: "plus")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            VStack(alignment: .leading, spacing: 4) {
-                activityDetail(habit, amount: amount, goals: goals, evaluationDate: evaluationDate)
-                activityActions(habit, day: day, done: done, canLogMore: canLogMore)
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("add-goal-entry")
+        }
+    }
+
+    private func goalCard(_ goal: Goal, activities: [Habit], progress: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(goal.title(in: activities), systemImage: goal.icon(in: activities))
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+
+            if let amount = progress {
+                Text(progressLabel(amount, goal: goal))
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .accessibilityIdentifier("goal-progress-\(goal.id.uuidString)")
+                ProgressView(value: Double(min(amount, goal.target)), total: Double(goal.target))
+                    .accessibilityHidden(true)
+                if amount >= goal.target {
+                    Label("Goal reached", systemImage: "checkmark.circle")
+                        .foregroundStyle(.tint)
+                } else {
+                    Text("\(quantityLabel(goal.target - amount, goal: goal)) left")
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Target: \(quantityLabel(goal.target, goal: goal))")
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                Text("No progress data yet")
+                    .foregroundStyle(.secondary)
+            }
+
+            if goal.period != .daily {
+                Text(goal.period.title)
+                    .foregroundStyle(.secondary)
+                    .font(.footnote)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .font(.subheadline)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(.background, in: RoundedRectangle(cornerRadius: 16))
     }
 
-    private func activityDetail(_ habit: Habit, amount: Int, goals: [Goal], evaluationDate: Date) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Label(habit.name, systemImage: habit.icon)
-                .font(.headline)
-            if amount > 0 {
-                if habit.unit == .count && amount == 1 {
-                    Label("Done", systemImage: "checkmark")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("\(amount.formatted()) \(habit.unit.shortLabel) logged")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            ForEach(goals) { goal in
-                Text("\(goal.habitProgress(habit, on: evaluationDate)) of \(goal.target) \(goal.measureLabel) · \(goal.period.title)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        }
+    private func progressLabel(_ amount: Int, goal: Goal) -> String {
+        let current = goal.source == .sleep ? quantityLabel(amount, goal: goal) : amount.formatted()
+        return "\(current) of \(quantityLabel(goal.target, goal: goal))"
     }
 
-    private func activityActions(_ habit: Habit, day: Date, done: Bool, canLogMore: Bool) -> some View {
-        let dayKey = Habit.dayKey(for: day)
-        return HStack(spacing: 8) {
-            if !done || canLogMore {
-                Button {
-                    updateActivity {
-                        try store.logIncrement(for: habit.id, day: dayKey)
-                    }
-                } label: {
-                    Text(habit.unit == .count && habit.increment == 1 ? "Log" : "+\(habit.increment.formatted()) \(habit.unit.shortLabel)")
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Log \(habit.name)")
-                .accessibilityHint("Adds \(habit.increment.formatted()) \(habit.unit.shortLabel)")
-            }
-            if done {
-                Button {
-                    updateActivity {
-                        try store.undoIncrement(for: habit.id, day: dayKey)
-                    }
-                } label: {
-                    Image(systemName: "arrow.uturn.backward")
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Undo \(habit.name)")
-            }
+    private func quantityLabel(_ amount: Int, goal: Goal) -> String {
+        if goal.source == .sleep {
+            return Duration.seconds(Int64(amount) * 60).formatted(
+                .units(allowed: [.hours, .minutes], width: .abbreviated)
+            )
         }
+        return "\(amount.formatted()) \(goal.measureLabel)"
     }
 
-    private func updateActivity(_ operation: () throws -> Void) {
-        do {
-            try operation()
-        } catch {
-            updateFailed = true
-        }
+    private struct EntryDate: Identifiable {
+        let date: Date
+        var id: Date { date }
     }
 
     private var tabBar: some View {
@@ -345,6 +276,134 @@ struct TodayView: View {
         .background(.regularMaterial)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Navigation")
+    }
+}
+
+private struct GoalEntrySheet: View {
+    let store: GoalStore
+    let habits: [Habit]
+    let date: Date
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedGoalID: Goal.ID?
+    @State private var amount = ""
+    @State private var updateFailed = false
+    @State private var entryToRemove: GoalEntry?
+
+    private var activeGoals: [Goal] {
+        store.goals.filter { $0.isActive(on: date) }
+    }
+
+    private var selectedGoal: Goal? {
+        activeGoals.first { $0.id == selectedGoalID }
+    }
+
+    private var entryAmount: Int? {
+        guard let selectedGoal else { return nil }
+        if selectedGoal.countsCompletedDays { return selectedGoalEntries.isEmpty ? 1 : nil }
+        let trimmed = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Int(trimmed), value > 0, value <= 10_000_000 else { return nil }
+        return value
+    }
+
+    private var selectedGoalEntries: [GoalEntry] {
+        guard let selectedGoal else { return [] }
+        return store.entries.filter {
+            $0.goalID == selectedGoal.id && Calendar.current.isDate($0.day(), inSameDayAs: date)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Date", value: date.formatted(date: .abbreviated, time: .omitted))
+                    Picker("Goal", selection: $selectedGoalID) {
+                        Text("Select a goal").tag(nil as Goal.ID?)
+                        ForEach(activeGoals) { goal in
+                            Text("\(goal.title(in: habits)) · \(goal.period.title) · \(goal.target.formatted()) \(goal.measureLabel)")
+                                .tag(Optional(goal.id))
+                        }
+                    }
+                    .accessibilityIdentifier("manual-entry-goal")
+
+                    if let selectedGoal {
+                        if selectedGoal.countsCompletedDays {
+                            Text(selectedGoalEntries.isEmpty ? "Mark the day complete." : "This day is already marked complete.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            LabeledContent("Amount (\(selectedGoal.measureLabel))") {
+                                TextField("Amount", text: $amount)
+                                    .keyboardType(.numberPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .accessibilityIdentifier("manual-entry-amount")
+                            }
+                            Text(selectedGoal.usesDailyTotal
+                                 ? "Enter the total for this day."
+                                 : "This amount is added to your progress.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                if let selectedGoal, !selectedGoalEntries.isEmpty {
+                    Section("Manual entries for this day") {
+                        ForEach(selectedGoalEntries) { entry in
+                            LabeledContent("\(entry.amount.formatted()) \(selectedGoal.measureLabel)") {
+                                Button("Remove", role: .destructive) { entryToRemove = entry }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Remove entry of \(entry.amount.formatted()) \(selectedGoal.measureLabel)")
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Manual entry")
+            .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: selectedGoalID) { _, _ in amount = "" }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save)
+                        .disabled(entryAmount == nil)
+                        .accessibilityIdentifier("save-goal-entry")
+                }
+            }
+            .confirmationDialog(
+                "Remove this entry?",
+                isPresented: Binding(get: { entryToRemove != nil }, set: { if !$0 { entryToRemove = nil } }),
+                presenting: entryToRemove
+            ) { entry in
+                Button("Remove entry", role: .destructive) { remove(entry) }
+            }
+            .alert("Couldn’t update the entry", isPresented: $updateFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Try again.")
+            }
+        }
+    }
+
+    private func save() {
+        guard let selectedGoal, let entryAmount else { return }
+        do {
+            try store.addEntry(goal: selectedGoal, amount: entryAmount, date: date)
+            dismiss()
+        } catch {
+            updateFailed = true
+        }
+    }
+
+    private func remove(_ entry: GoalEntry) {
+        do {
+            try store.removeEntry(entry.id)
+            entryToRemove = nil
+        } catch {
+            updateFailed = true
+        }
     }
 }
 
