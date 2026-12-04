@@ -12,7 +12,7 @@ The product is in planning. We are building our own app. Apple Health is the agr
 - **Preserve history for later use.** Keep daily step totals, sleep intervals, and workout type, start/end time, duration, and indoor/outdoor metadata when available. Preserve enough source information to reconcile imported changes and deletions. Show unknown workout setting when metadata is missing. Allow a manual treadmill label when the user can confirm it.
 - **Log other activities in our app.** Support editable, dated entries for supplements, meditation, yoga and exercise that weren't recorded in Apple Health, outdoor walks and treadmill sessions, journaling, protein shakes and bars, chia water and other drinks, showers, and other custom routines. Include simple mood, energy, and felt-stress check-ins with optional notes or life-event tags. Alcohol and other substance use get private entries with optional amount, unit, and context. An explicit zero and an unlogged day mean different things.
 - **Track goals prospectively.** Support daily, weekly, and monthly goals. Activity only contributes on or after the goal's start date. Older imported workouts and measurements are available as history. An eligible Watch workout after the start date can count automatically. Provide a way to reconcile a manually logged workout with a later import so it counts once.
-- **Keep the first workflow small.** Proposed screens are Today for goals and quick logs, Review for basic progress, and Settings for goal and Health access controls. Proposed technical direction is SwiftUI with protected local storage, no account or backend, and manual logging available offline. Keep sensitive details out of notification previews by default.
+- **Keep the first workflow small.** The five icon tabs are Daily, Activities, Goals, Settings, and History. Daily opens on today and shows pinned activities and applicable goals. Activities owns the catalog and preset quantities. Goals owns recurring targets. Settings owns Apple Health access. History owns the month calendar and selected-day details. Proposed technical direction is SwiftUI with protected local storage, no account or backend, and manual logging available offline. Keep sensitive details out of notification previews by default.
 
 ### Phase 1 acceptance criteria
 
@@ -34,9 +34,9 @@ See [PROGRESS.md](PROGRESS.md) for delivery order, verification criteria, and th
 
 Defer the design to Phase 2. Decide then whether to read existing Apple Health period records, support direct entry, or both, and how to view period days alongside mood, energy, sleep, and activity.
 
-## Later — calendar and Apple Watch companion
+## Calendar and later Apple Watch companion
 
-- **Calendar.** Show daily icons for activities such as yoga, meditation, and alcohol, with details on tap. Use imported history and the app's own logs. Let the user choose which activities they're aiming to do more often, limit, or simply observe. Blank manual history means no entry. Exact calendar design and interpretation are deferred.
+- **Calendar.** Show daily icons for activities such as yoga, meditation, and alcohol, with details on tap. Use imported history and the app's own logs. Let the user choose which activities they're aiming to do more often, limit, or simply observe. Blank manual history means no entry. The month grid shows marks for manually logged activities and imported workouts. Select a day for steps, sleep, and entry details.
 - **Watch companion.** Consider quick logging and glanceable goal progress after observing which actions are useful away from the phone. The Watch's existing recording workflow already feeds Phase 1 through Apple Health.
 - **Open design decisions.** Review which comparisons are useful once there is enough data. Decide how to protect and restore manual records before relying on the app as the only copy.
 
@@ -44,4 +44,4 @@ Defer the design to Phase 2. Decide then whether to read existing Apple Health p
 
 Open this project folder and paste:
 
-> Read PLAN.md and PROGRESS.md and continue the habit tracker project from there. We are still planning. Start by refining Phase 1 into a small iPhone MVP and flagging any device or HealthKit decisions that need my input. Use Apple Health read-only for past and future steps, sleep, and workouts. Historical imports are for history and a future calendar, and goals count activity from their start date forward. Keep period tracking in Phase 2. Wait for me to explicitly ask before writing app code.
+> Read PLAN.md and PROGRESS.md to resume the habit tracker. Check the current branch and the last verified milestone before starting the next feature. Use Apple Health read-only for steps, sleep, and workouts. Goals count from their start day forward. Keep period tracking in Phase 2.

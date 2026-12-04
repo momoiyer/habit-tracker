@@ -10,12 +10,18 @@ struct GoalsSection: View {
     @State private var reader = AppleHealthReader()
     @State private var editor: Editor?
     @State private var snapshot: WorkoutSnapshot?
+    @State private var stepSnapshot: StepSnapshot?
 
     private var workoutStart: Date? {
         store.goals.compactMap { goal in
             guard case .workout = goal.source else { return nil as Date? }
             return goal.workoutWindow(on: now)?.lowerBound
         }.min()
+    }
+
+    private var stepStart: Date? {
+        store.goals.filter { $0.source == .steps }
+            .compactMap { $0.habitWindow(on: now)?.lowerBound }.min()
     }
 
     var body: some View {
@@ -53,6 +59,16 @@ struct GoalsSection: View {
                 try? await Task.sleep(for: .seconds(60))
             } while !Task.isCancelled
         }
+        .task(id: RefreshKey(start: stepStart, active: scenePhase == .active && hasRequestedAccess)) {
+            guard scenePhase == .active, hasRequestedAccess, AppleHealthReader.isAvailable,
+                  let start = stepStart else { return }
+            repeat {
+                let totals = try? await reader.readStepDays(from: start, to: Date())
+                guard !Task.isCancelled else { return }
+                stepSnapshot = StepSnapshot(start: start, totals: totals ?? [:])
+                try? await Task.sleep(for: .seconds(60))
+            } while !Task.isCancelled
+        }
     }
 
     private func goalRow(_ goal: Goal) -> some View {
@@ -69,15 +85,15 @@ struct GoalsSection: View {
                         .accessibilityHidden(true)
                 }
                 if let count {
-                    Text("\(count) of \(goal.target) · \(goal.period.title)")
+                    Text("\(count.formatted()) of \(goal.target.formatted()) \(goal.measureLabel) · \(goal.period.title)")
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("goal-progress")
                     ProgressView(value: Double(min(count, goal.target)), total: Double(goal.target))
                         .accessibilityHidden(true)
                 } else {
-                    Text("\(goal.target) target · \(goal.period.title)")
+                    Text("\(goal.target.formatted()) \(goal.measureLabel) · \(goal.period.title)")
                         .foregroundStyle(.secondary)
-                    Text(hasRequestedAccess ? "No workout data available" : "Connect Apple Health to track progress")
+                    Text(hasRequestedAccess ? "No Apple Health data available" : "Connect Apple Health to track progress")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -92,6 +108,7 @@ struct GoalsSection: View {
         switch source {
         case .habit(let id): habits.first { $0.id == id }?.name ?? "Habit"
         case .workout(let kind): kind.title
+        case .steps: "Steps"
         }
     }
 
@@ -99,6 +116,11 @@ struct GoalsSection: View {
         switch goal.source {
         case .habit(let id):
             return habits.first { $0.id == id }.map { goal.habitCount($0, on: now) }
+        case .steps:
+            guard hasRequestedAccess, let start = stepStart, let stepSnapshot,
+                  stepSnapshot.start == start, let window = goal.habitWindow(on: now) else { return nil }
+            let days = stepSnapshot.totals.filter { window.contains($0.key) && $0.key <= now }
+            return days.isEmpty ? nil : days.values.reduce(0, +)
         case .workout:
             guard hasRequestedAccess, let start = workoutStart,
                   let snapshot, snapshot.start == start,
@@ -117,6 +139,11 @@ struct GoalsSection: View {
     private struct RefreshKey: Equatable {
         let start: Date?
         let active: Bool
+    }
+
+    private struct StepSnapshot {
+        let start: Date
+        let totals: [Date: Int]
     }
 
     private struct WorkoutSnapshot {

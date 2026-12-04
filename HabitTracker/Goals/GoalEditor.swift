@@ -9,6 +9,7 @@ struct GoalEditor: View {
     @State private var source: GoalSource
     @State private var period: GoalPeriod
     @State private var target: Int
+    @State private var measure: ActivityUnit
     @State private var saveFailed = false
     @State private var confirmingRemoval = false
 
@@ -16,21 +17,48 @@ struct GoalEditor: View {
         self.store = store
         self.habits = habits
         self.goal = goal
-        _source = State(initialValue: goal?.source ?? habits.first.map { .habit($0.id) } ?? .workout(.anyWorkout))
+        let source = goal?.source ?? habits.first?.goalSource ?? .workout(.anyWorkout)
+        _source = State(initialValue: source)
+        _measure = State(initialValue: goal?.measure ?? Self.units(for: source, habits: habits).first ?? .count)
         _period = State(initialValue: goal?.period ?? .weekly)
         _target = State(initialValue: goal?.target ?? 1)
     }
 
-    private var maximumTarget: Int {
+    private var availableUnits: [ActivityUnit] { Self.units(for: source, habits: habits) }
+
+    private static func units(for source: GoalSource, habits: [Habit]) -> [ActivityUnit] {
         switch source {
-        case .workout: 99
-        case .habit:
-            switch period {
-            case .daily: 1
-            case .weekly: 7
-            case .monthly: 31
-            }
+        case .workout:
+            let preferred = habits.first { $0.goalSource == source }?.unit ?? .count
+            return preferred == .minutes ? [.minutes, .count] : [.count, .minutes]
+        case .steps:
+            return [.steps]
+        case .habit(let id):
+            return [habits.first { $0.id == id }?.unit ?? .count]
         }
+    }
+
+    private var options: [(source: GoalSource, name: String)] {
+        let activities = habits.map { (source: $0.goalSource, name: $0.name) }
+        let legacyWorkouts = WorkoutGoalKind.allCases.filter { kind in
+            !activities.contains { $0.source == .workout(kind) }
+        }.map { (source: GoalSource.workout($0), name: $0.title) }
+        return activities + legacyWorkouts
+    }
+
+    private var maximumTarget: Int {
+        guard goal?.countsCompletedDays == true else { return 10_000_000 }
+        switch period {
+        case .daily: return 1
+        case .weekly: return 7
+        case .monthly: return 31
+        }
+    }
+
+    private var suggestedTarget: Int {
+        if measure == .steps { return 5_000 }
+        if measure == .count { return 1 }
+        return habits.first { $0.goalSource == source }?.increment ?? (measure == .minutes ? 15 : 1)
     }
 
     var body: some View {
@@ -38,17 +66,8 @@ struct GoalEditor: View {
             Form {
                 if goal == nil {
                     Picker("Track", selection: $source) {
-                        if !habits.isEmpty {
-                            Section("Your habits") {
-                                ForEach(habits) { habit in
-                                    Text(habit.name).tag(GoalSource.habit(habit.id))
-                                }
-                            }
-                        }
-                        Section("Apple Health workouts") {
-                            ForEach(WorkoutGoalKind.allCases) { kind in
-                                Text(kind.title).tag(GoalSource.workout(kind))
-                            }
+                        ForEach(options, id: \.source) { option in
+                            Text(option.name).tag(option.source)
                         }
                     }
                 }
@@ -57,7 +76,24 @@ struct GoalEditor: View {
                         Text(period.title).tag(period)
                     }
                 }
-                Stepper("Target: \(target)", value: $target, in: 1...maximumTarget)
+                if availableUnits.count > 1 {
+                    Picker("Unit", selection: $measure) {
+                        ForEach(availableUnits) { unit in
+                            Text(unit.title).tag(unit)
+                        }
+                    }
+                } else {
+                    LabeledContent("Unit", value: goal?.countsCompletedDays == true ? "Days" : measure.title)
+                }
+                LabeledContent("Target") {
+                    TextField("Target", value: $target, format: .number)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier("goal-target")
+                }
+                Button("Use suggested target: \(suggestedTarget.formatted()) \(goal?.countsCompletedDays == true ? "days" : measure.shortLabel)") {
+                    target = suggestedTarget
+                }
                 if let goal {
                     LabeledContent("Started", value: goal.startDate.formatted(date: .abbreviated, time: .omitted))
                     Button("Remove goal", role: .destructive) { confirmingRemoval = true }
@@ -67,6 +103,10 @@ struct GoalEditor: View {
                 }
             }
             .navigationTitle(goal == nil ? "Add goal" : "Edit goal")
+            .onChange(of: source) { _, _ in
+                measure = availableUnits.first ?? .count
+                target = suggestedTarget
+            }
             .onChange(of: maximumTarget) { _, maximum in target = min(target, maximum) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -74,6 +114,7 @@ struct GoalEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save goal", action: save)
+                        .disabled(target < 1 || target > maximumTarget)
                 }
             }
             .confirmationDialog("Remove this goal?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
@@ -93,7 +134,10 @@ struct GoalEditor: View {
             source: source, period: period, target: target, startDate: .now, startTimeZone: .current
         )
         updated.period = period
-        updated.target = min(target, maximumTarget)
+        updated.target = target
+        if goal == nil || goal?.unit != nil || measure != goal?.measure {
+            updated.unit = measure
+        }
         finish { try store.save(updated) }
     }
 

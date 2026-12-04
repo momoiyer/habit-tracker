@@ -44,6 +44,7 @@ enum WorkoutGoalKind: String, Codable, CaseIterable, Identifiable {
 enum GoalSource: Codable, Hashable {
     case habit(UUID)
     case workout(WorkoutGoalKind)
+    case steps
 }
 
 struct Goal: Codable, Identifiable, Hashable {
@@ -53,6 +54,15 @@ struct Goal: Codable, Identifiable, Hashable {
     var target: Int
     let startDate: Date
     var startTimeZone: TimeZone?
+    var unit: ActivityUnit?
+
+    var measure: ActivityUnit { unit ?? .count }
+    var countsCompletedDays: Bool {
+        if case .habit = source { return unit == nil }
+        return false
+    }
+
+    var measureLabel: String { countsCompletedDays ? "days" : measure.shortLabel }
 
     private func window(on date: Date, calendar: Calendar, cutoff: Date) -> Range<Date>? {
         guard let period = calendar.dateInterval(of: period.component, for: date) else { return nil }
@@ -66,12 +76,16 @@ struct Goal: Codable, Identifiable, Hashable {
         return window(on: date, calendar: calendar, cutoff: creationCalendar.startOfDay(for: startDate))
     }
 
-    func habitCount(_ habit: Habit, on date: Date, calendar: Calendar = .current) -> Int {
+    func habitWindow(on date: Date, calendar: Calendar = .current) -> Range<Date>? {
         var creationCalendar = calendar
         creationCalendar.timeZone = startTimeZone ?? calendar.timeZone
         let components = creationCalendar.dateComponents([.era, .year, .month, .day], from: startDate)
-        guard source == .habit(habit.id), let cutoff = calendar.date(from: components),
-              let window = window(on: date, calendar: calendar, cutoff: cutoff) else {
+        guard let cutoff = calendar.date(from: components) else { return nil }
+        return window(on: date, calendar: calendar, cutoff: cutoff)
+    }
+
+    func habitCount(_ habit: Habit, on date: Date, calendar: Calendar = .current) -> Int {
+        guard source == .habit(habit.id), let window = habitWindow(on: date, calendar: calendar) else {
             return 0
         }
 
@@ -79,19 +93,29 @@ struct Goal: Codable, Identifiable, Hashable {
         var count = 0
         let today = calendar.startOfDay(for: date)
         while day <= today {
-            if habit.completions.contains(Habit.dayKey(for: day, calendar: calendar)) {
-                count += 1
-            }
+            let amount = habit.amount(on: day, calendar: calendar)
+            count += countsCompletedDays ? (amount > 0 ? 1 : 0) : amount
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
         return count
     }
 
+    func habitProgress(_ habit: Habit, on date: Date, calendar: Calendar = .current) -> Int {
+        habitCount(habit, on: date, calendar: calendar)
+    }
+
     func workoutCount(_ workouts: [HealthWorkout], on date: Date, calendar: Calendar = .current) -> Int {
         guard case let .workout(kind) = source, let window = workoutWindow(on: date, calendar: calendar) else {
             return 0
         }
-        return Set(workouts.filter { window.contains($0.start) && $0.start <= date && kind.matches($0) }.map(\.id)).count
+        var seen = Set<UUID>()
+        let matches = workouts.filter {
+            window.contains($0.start) && $0.start <= date && kind.matches($0) && seen.insert($0.id).inserted
+        }
+        if measure == .minutes {
+            return Int(matches.reduce(0) { $0 + $1.duration } / 60)
+        }
+        return matches.count
     }
 }

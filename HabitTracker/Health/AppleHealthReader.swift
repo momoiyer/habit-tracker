@@ -61,6 +61,10 @@ struct AppleHealthReader {
     }
 
     private func stepTotal(from start: Date, to end: Date) async throws -> Int? {
+        try await readStepDays(from: start, to: end)[start]
+    }
+
+    func readStepDays(from start: Date, to end: Date) async throws -> [Date: Int] {
         let dateRange = HKQuery.predicateForSamples(withStart: start, end: end)
         let query = HKStatisticsCollectionQueryDescriptor(
             predicate: .quantitySample(type: stepType, predicate: dateRange),
@@ -69,7 +73,13 @@ struct AppleHealthReader {
             intervalComponents: DateComponents(day: 1)
         )
         let results = try await query.result(for: store)
-        return results.statistics(for: start)?.sumQuantity().map { Int($0.doubleValue(for: .count()).rounded()) }
+        var totals: [Date: Int] = [:]
+        results.enumerateStatistics(from: start, to: end) { statistics, _ in
+            if statistics.startDate < end, let quantity = statistics.sumQuantity() {
+                totals[statistics.startDate] = Int(quantity.doubleValue(for: .count()).rounded())
+            }
+        }
+        return totals
     }
 
     private func overnightSleep(on day: Date, calendar: Calendar) async throws -> TimeInterval? {
