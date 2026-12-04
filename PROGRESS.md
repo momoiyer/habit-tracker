@@ -15,13 +15,13 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 
 ## Current verification
 
-- Today’s UI test passed on the iPhone 17 simulator. It covers pinning, logging, undo, and persistence across relaunches. An unsigned iOS device build also passed. Physical installation and the accessibility review remain open.
+- Both Today UI tests passed on the iPhone 17 simulator and the physical iPhone 17 Pro. They cover pinning, logging, undo, light mode by default, switching themes, and persistence across relaunches. The full accessibility review remains open.
 
 ## Development setup
 
 - Generate the local Xcode project with `xcodegen generate`, then open `HabitTracker.xcodeproj`. The project specification is `project.yml`. The generated project and local signing edits are ignored.
 - Run the Today UI test from Xcode’s Test action or with `xcodebuild -project HabitTracker.xcodeproj -scheme HabitTracker -destination 'platform=iOS Simulator,name=iPhone 17e' -parallel-testing-enabled NO test`.
-- For the first device run, select the HabitTracker app target and your development team in Signing & Capabilities, then run on the connected iPhone. A physical-device build currently requires that team selection.
+- For the first device run, select the HabitTracker app target and your development team in Signing & Capabilities, then run on the connected iPhone. For on-device UI tests, use the same team for the UI-test target as well.
 - Once device signing works, verify Apple Health read permissions, historical data, and one newly synced Watch workout early. Compare a day's step total, a night's sleep, and available outdoor and treadmill workouts against Apple Health on the same dates.
 
 ## Branches, commits, and pull requests

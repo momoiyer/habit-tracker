@@ -26,4 +26,34 @@ final class TodayTests: XCTestCase {
         app.launch()
         XCTAssertTrue(log.waitForExistence(timeout: 5))
     }
+
+    @MainActor
+    func testThemeDefaultsToLightAndPersistsAcrossLaunches() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
+        app.launch()
+
+        let toggle = app.buttons["theme-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.label, "Switch to dark mode")
+        XCTAssertEqual(toggle.value as? String, "Light mode")
+
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Switch to light mode")
+        XCTAssertEqual(toggle.value as? String, "Dark mode")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.label, "Switch to light mode")
+        XCTAssertEqual(toggle.value as? String, "Dark mode")
+
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Switch to dark mode")
+        XCTAssertEqual(toggle.value as? String, "Light mode")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.label, "Switch to dark mode")
+        XCTAssertEqual(toggle.value as? String, "Light mode")
+    }
 }

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TodayView: View {
     let store: HabitStore
+    @AppStorage("usesDarkMode") private var usesDarkMode = false
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingAdd = false
     @State private var name = ""
@@ -14,12 +16,16 @@ struct TodayView: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(context.date, format: .dateTime.weekday(.wide).month(.wide).day())
-                                .foregroundStyle(.secondary)
-                            Text("Today")
-                                .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                                .accessibilityAddTraits(.isHeader)
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(context.date, format: .dateTime.weekday(.wide).month(.wide).day())
+                                    .foregroundStyle(.secondary)
+                                Text("Today")
+                                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            Spacer(minLength: 0)
+                            themeButton
                         }
                         if store.loadFailed {
                             Text("Couldn’t load your habits.")
@@ -36,6 +42,7 @@ struct TodayView: View {
                 .toolbar(.hidden, for: .navigationBar)
             }
         }
+        .preferredColorScheme(usesDarkMode ? .dark : .light)
         .tint(Color("AccentColor"))
         .onChange(of: scenePhase) { _, phase in
             if phase == .active && store.loadFailed { store.reload() }
@@ -70,6 +77,20 @@ struct TodayView: View {
         .alert("Couldn’t update this habit", isPresented: $updateFailed) {
             Button("OK", role: .cancel) {}
         }
+    }
+
+    private var themeButton: some View {
+        Button {
+            usesDarkMode.toggle()
+        } label: {
+            Image(systemName: usesDarkMode ? "sun.max" : "moon")
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .buttonStyle(.borderless)
+        .background(.background, in: Circle())
+        .accessibilityLabel(usesDarkMode ? "Switch to light mode" : "Switch to dark mode")
+        .accessibilityValue(colorScheme == .dark ? "Dark mode" : "Light mode")
+        .accessibilityIdentifier("theme-toggle")
     }
 
     private func habitsSection(day: String) -> some View {
