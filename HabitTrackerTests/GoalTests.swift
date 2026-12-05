@@ -179,4 +179,43 @@ final class GoalTests: XCTestCase {
         XCTAssertFalse(WorkoutGoalKind.outdoorCycling.matches(cycling(true)))
         XCTAssertFalse(WorkoutGoalKind.outdoorCycling.matches(cycling(nil)))
     }
+
+    func testInitialGoalsUsePastDataWhileGoalsCreatedAfterSetupStayProspective() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = GoalStore(directory: directory)
+        let original = Goal(source: .steps, period: .daily, target: 8_000, startDate: day(10),
+                            startTimeZone: calendar.timeZone, unit: .steps)
+        try store.save(original)
+        try store.applyInitialHistory(activities: Habit.seeds, on: day(10))
+
+        let updated = try XCTUnwrap(store.goals.first { $0.id == original.id })
+        let oldDay = day(5, hour: 12)
+        let data = GoalProgressData(steps: [day(5): 3_500])
+        XCTAssertEqual(updated.target, 8_000)
+        XCTAssertEqual(updated.startDate, original.startDate)
+        XCTAssertEqual(data.amount(for: updated, habits: [], entries: [], on: oldDay, calendar: calendar), 3_500)
+        XCTAssertEqual(store.goals.filter { $0.source == .steps }.count, 1)
+        let sleep = try XCTUnwrap(store.goals.first { $0.source == .sleep })
+        XCTAssertNil(GoalProgressData().amount(for: sleep, habits: [], entries: [], on: oldDay, calendar: calendar))
+        XCTAssertTrue(store.entries.isEmpty)
+
+        try store.remove(sleep.id)
+        let later = Goal(source: .sleep, period: .daily, target: 450, startDate: day(12),
+                         startTimeZone: calendar.timeZone, unit: .minutes)
+        try store.save(later)
+        let reopened = GoalStore(directory: directory)
+        try reopened.applyInitialHistory(activities: Habit.seeds, on: day(13))
+        XCTAssertEqual(reopened.goals.filter { $0.source == .sleep }, [later])
+        XCTAssertNil(reopened.goals.first { $0.id == later.id }?.habitWindow(on: oldDay, calendar: calendar))
+    }
+
+    func testAnInitialWorkoutGoalCanUseWorkoutsBeforeItsCreation() {
+        let start = day(4, hour: 9)
+        let workout = HealthWorkout(id: UUID(), activity: .yoga, start: start,
+                                    end: start + 1_800, duration: 1_800, indoors: true, source: "Fixture")
+        let goal = Goal(source: .workout(.yoga), period: .daily, target: 30, startDate: day(10),
+                        startTimeZone: calendar.timeZone, unit: .minutes, includesPastDates: true)
+        XCTAssertEqual(goal.workoutCount([workout], on: day(4, hour: 12), calendar: calendar), 30)
+    }
 }

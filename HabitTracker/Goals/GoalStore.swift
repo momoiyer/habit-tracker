@@ -25,6 +25,7 @@ final class GoalStore {
     private(set) var loadFailed = false
     private let file: URL
     private var starterGoalsApplied = false
+    private var initialHistoryApplied = false
 
     init(directory: URL) {
         file = directory.appendingPathComponent("goals.json")
@@ -39,17 +40,20 @@ final class GoalStore {
                 goals = saved.goals
                 entries = saved.entries
                 starterGoalsApplied = saved.starterGoalsApplied ?? false
+                initialHistoryApplied = saved.initialHistoryApplied ?? false
             } else {
                 // The first goals release stored a bare array.
                 goals = try decoder.decode([Goal].self, from: data)
                 entries = []
                 starterGoalsApplied = false
+                initialHistoryApplied = false
             }
             loadFailed = false
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             goals = []
             entries = []
             starterGoalsApplied = false
+            initialHistoryApplied = false
             loadFailed = false
         } catch {
             loadFailed = true
@@ -78,6 +82,30 @@ final class GoalStore {
                                 startDate: date, startTimeZone: .current, unit: .count))
         }
         try persist(goals: updated, entries: entries, applyingStarterGoals: true)
+    }
+
+    func applyInitialHistory(activities: [Habit], on date: Date = .now) throws {
+        guard !loadFailed, !initialHistoryApplied else { return }
+        var updated = goals.map { goal in
+            var historical = goal
+            historical.includesPastDates = true
+            return historical
+        }
+
+        let examples: [(name: String, target: Int)] = [
+            ("Steps", 10_000), ("Sleep", 480), ("Workout", 30), ("Meditation", 10)
+        ]
+        for example in examples {
+            guard let seed = Habit.seeds.first(where: { $0.name == example.name }) else { continue }
+            let equivalents = Set(activities.filter {
+                $0.name.caseInsensitiveCompare(example.name) == .orderedSame
+            }.map(\.goalSource) + [seed.goalSource])
+            guard !updated.contains(where: { equivalents.contains($0.source) }) else { continue }
+            updated.append(Goal(source: seed.goalSource, period: .daily, target: example.target,
+                                startDate: date, startTimeZone: .current, unit: seed.unit,
+                                includesPastDates: true))
+        }
+        try persist(goals: updated, entries: entries, applyingInitialHistory: true)
     }
 
     func save(_ goal: Goal) throws {
@@ -117,22 +145,26 @@ final class GoalStore {
     }
 
     private func persist(goals updated: [Goal], entries updatedEntries: [GoalEntry],
-                         applyingStarterGoals: Bool = false) throws {
+                         applyingStarterGoals: Bool = false, applyingInitialHistory: Bool = false) throws {
         guard !loadFailed else { throw CocoaError(.fileWriteUnknown) }
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true
         )
         let applied = starterGoalsApplied || applyingStarterGoals
-        let saved = SavedGoals(goals: updated, entries: updatedEntries, starterGoalsApplied: applied)
+        let historyApplied = initialHistoryApplied || applyingInitialHistory
+        let saved = SavedGoals(goals: updated, entries: updatedEntries, starterGoalsApplied: applied,
+                               initialHistoryApplied: historyApplied)
         try JSONEncoder().encode(saved).write(to: file, options: [.atomic, .completeFileProtection])
         goals = updated
         entries = updatedEntries
         starterGoalsApplied = applied
+        initialHistoryApplied = historyApplied
     }
 
     private struct SavedGoals: Codable {
         let goals: [Goal]
         let entries: [GoalEntry]
         let starterGoalsApplied: Bool?
+        let initialHistoryApplied: Bool?
     }
 }

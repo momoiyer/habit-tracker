@@ -104,7 +104,11 @@ struct GoalEditor: View {
                     target = suggestedTarget
                 }
                 if let goal {
-                    LabeledContent("Started", value: goal.startDate.formatted(date: .abbreviated, time: .omitted))
+                    if goal.includesPastDates == true {
+                        LabeledContent("Coverage", value: "Past dates included")
+                    } else {
+                        LabeledContent("Started", value: goal.startDate.formatted(date: .abbreviated, time: .omitted))
+                    }
                     Button("Remove goal", role: .destructive) { confirmingRemoval = true }
                 } else {
                     Text("This goal starts today.")

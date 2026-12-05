@@ -207,15 +207,6 @@ struct TodayView: View {
                     .buttonStyle(.bordered)
             }
         } else {
-            GoalProgressSummary(
-                goals: active, habits: activities, date: date, entries: goals.entries, refreshID: refreshID
-            ) { progress in
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(active) { goal in
-                        goalCard(goal, activities: activities, progress: progress[goal.id])
-                    }
-                }
-            }
             Button {
                 entryDate = EntryDate(date: date)
             } label: {
@@ -225,6 +216,15 @@ struct TodayView: View {
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("add-goal-entry")
+            GoalProgressSummary(
+                goals: active, habits: activities, date: date, entries: goals.entries, refreshID: refreshID
+            ) { progress in
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(active) { goal in
+                        goalCard(goal, activities: activities, progress: progress[goal.id])
+                    }
+                }
+            }
         }
     }
 

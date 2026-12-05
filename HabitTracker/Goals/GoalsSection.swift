@@ -19,9 +19,6 @@ struct GoalsSection: View {
                     Text("Couldn’t load your goals.")
                     Button("Try again", action: store.reload)
                 } else {
-                    ForEach(store.goals) { goal in
-                        goalRow(goal, count: amounts[goal.id])
-                    }
                     Button {
                         editor = Editor(goal: nil)
                     } label: {
@@ -29,6 +26,9 @@ struct GoalsSection: View {
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.bordered)
+                    ForEach(store.goals) { goal in
+                        goalRow(goal, count: amounts[goal.id])
+                    }
                 }
             }
         }
