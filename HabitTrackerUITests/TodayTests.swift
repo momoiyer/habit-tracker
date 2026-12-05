@@ -76,7 +76,9 @@ final class TodayTests: XCTestCase {
         let addGoal = app.buttons["Add goal"]
         XCTAssertTrue(addGoal.waitForExistence(timeout: 5))
         addGoal.tap()
-        app.buttons["Save goal"].tap()
+        let saveGoal = app.buttons["Save goal"]
+        XCTAssertTrue(saveGoal.waitForExistence(timeout: 5))
+        saveGoal.tap()
 
         app.buttons["tab-daily"].tap()
         app.buttons["add-goal-entry"].tap()

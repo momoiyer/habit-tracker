@@ -75,6 +75,7 @@ struct Goal: Codable, Identifiable, Hashable {
     let startDate: Date
     var startTimeZone: TimeZone?
     var unit: ActivityUnit?
+    var includesPastDates: Bool?
 
     var measure: ActivityUnit { unit ?? .count }
     var countsCompletedDays: Bool {
@@ -123,7 +124,7 @@ struct Goal: Codable, Identifiable, Hashable {
 
     private func window(on date: Date, calendar: Calendar, cutoff: Date) -> Range<Date>? {
         guard let period = calendar.dateInterval(of: period.component, for: date) else { return nil }
-        let start = max(period.start, cutoff)
+        let start = includesPastDates == true ? period.start : max(period.start, cutoff)
         return start < period.end && start <= date ? start..<period.end : nil
     }
 

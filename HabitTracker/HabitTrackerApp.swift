@@ -28,7 +28,12 @@ struct HabitTrackerApp: App {
                 .defaultAppStorage(preferences)
                 .task(id: store.loadFailed || goals.loadFailed) {
                     guard !store.loadFailed else { return }
-                    try? goals.applyStarterGoals(activities: store.allActivities)
+                    do {
+                        try goals.applyStarterGoals(activities: store.allActivities)
+                        try goals.applyInitialHistory(activities: store.allActivities)
+                    } catch {
+                        // A later launch or return from a protected-data error can retry setup.
+                    }
                 }
         }
     }
