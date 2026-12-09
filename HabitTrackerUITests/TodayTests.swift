@@ -81,22 +81,22 @@ final class TodayTests: XCTestCase {
         saveGoal.tap()
 
         app.buttons["tab-daily"].tap()
-        app.buttons["add-goal-entry"].tap()
-        app.buttons["manual-entry-goal"].tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Yoga · Daily")).firstMatch.tap()
+        let yoga = app.buttons["log-goal-Yoga"]
+        XCTAssertTrue(yoga.waitForExistence(timeout: 5))
+        if !yoga.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        yoga.tap()
         let amount = app.textFields["manual-entry-amount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
         amount.tap()
         amount.typeText("15")
         app.buttons["save-goal-entry"].tap()
 
-        let progress = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "15 of")).firstMatch
-        XCTAssertTrue(progress.waitForExistence(timeout: 5))
-        XCTAssertTrue(progress.label.hasPrefix("15 of"))
+        XCTAssertTrue(yoga.waitForExistence(timeout: 5))
+        XCTAssertTrue((yoga.value as? String)?.hasPrefix("15 of") == true)
         app.terminate()
         app.launch()
-        XCTAssertTrue(progress.waitForExistence(timeout: 5))
-        XCTAssertTrue(progress.label.hasPrefix("15 of"))
+        XCTAssertTrue(yoga.waitForExistence(timeout: 5))
+        XCTAssertTrue((yoga.value as? String)?.hasPrefix("15 of") == true)
         app.buttons["tab-history"].tap()
         app.buttons[Date().formatted(date: .complete, time: .omitted)].tap()
         XCTAssertTrue(app.staticTexts["Yoga"].waitForExistence(timeout: 5))
@@ -123,7 +123,7 @@ final class TodayTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Shower"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["checklist-Shower"].waitForExistence(timeout: 5))
         let toggle = app.buttons["theme-toggle"]
         for tab in ["activities", "goals", "settings", "history", "daily"] {
             app.buttons["tab-\(tab)"].tap()
@@ -134,5 +134,45 @@ final class TodayTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "Dark mode")
         app.buttons["tab-daily"].tap()
         XCTAssertEqual(toggle.value as? String, "Dark mode")
+    }
+
+    @MainActor
+    func testChecklistTogglesWithoutQuantityAndPersists() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
+        app.launch()
+        let routine = app.buttons["checklist-Morning supplement"]
+        for _ in 0..<3 where !routine.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertEqual(routine.value as? String, "Not done")
+        routine.tap()
+        XCTAssertEqual(routine.value as? String, "Done")
+        XCTAssertFalse(app.textFields["manual-entry-amount"].exists)
+
+        app.terminate()
+        app.launch()
+        for _ in 0..<3 where !routine.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertEqual(routine.value as? String, "Done")
+        routine.tap()
+        XCTAssertEqual(routine.value as? String, "Not done")
+    }
+
+    @MainActor
+    func testDailyDateNavigationAndTodayShortcut() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Auto tracking"].waitForExistence(timeout: 5))
+        let previous = app.buttons["daily-date-previous-week"]
+        XCTAssertTrue(previous.waitForExistence(timeout: 5))
+        previous.tap()
+        let today = app.buttons["daily-date-today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["daily-date-next-week"].isEnabled)
+        today.tap()
+        XCTAssertFalse(app.buttons["daily-date-next-week"].isEnabled)
+        app.buttons["daily-date-calendar"].tap()
+        XCTAssertTrue(app.navigationBars["Choose a date"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(previous.waitForExistence(timeout: 5))
     }
 }

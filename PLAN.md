@@ -24,7 +24,7 @@ The product is in planning. We are building our own app. Apple Health is the agr
 
 ## First experience — Today
 
-Open Daily to see the goals that apply to the selected date. Each card combines the recorded amount, target, and remaining amount. Apple Health supplies steps, sleep, and workouts to applicable goals. Log unrecorded activity by choosing the relevant goal and entering an amount.
+Open Daily to see the goals that apply to the selected date. Each card combines the recorded amount, target, and remaining amount. Apple Health supplies steps, sleep, and workouts to applicable goals. Tap a measured goal row to log or correct an amount. Tap a checklist routine to mark it done without entering a quantity.
 
 Proposed visual direction is pale lavender, deep plum text, muted green for progress, and a small amber accent. Use rounded system type for the date and standard system type for labels and controls. Keep the page in one column with open spacing. A small illustrated activity mark appears when you log a habit, with optional motion and haptics. Reuse those marks in the future calendar so the symbols are already familiar. Show quiet, specific progress and let a missed day pass without a warning or a broken-streak prompt. Use text and icons alongside color, and test with Dynamic Type, VoiceOver, and Reduce Motion.
 

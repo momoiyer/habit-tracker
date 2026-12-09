@@ -106,7 +106,7 @@ struct HistoryView: View {
     }
 
     private func dayButton(_ date: Date, height: CGFloat) -> some View {
-        let activities = loggedActivities(on: date)
+        let activities = loggedActivities(on: date).filter { !$0.archivedMeasurement }
         let dayWorkouts = workouts(on: date)
         let marks = CalendarActivityMark.unique(
             activities.map { CalendarActivityMark(kind: .source($0.source), icon: $0.icon, name: $0.name) }
@@ -132,7 +132,7 @@ struct HistoryView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(10), spacing: 2), count: min(marks.count, 3)),
                               alignment: .center, spacing: 3) {
                         ForEach(marks.indices, id: \.self) { index in
-                            Image(systemName: marks[index].icon)
+                            ActivityIcon(symbol: marks[index].icon, size: 10)
                                 .font(.system(size: 9, weight: .medium))
                                 .frame(width: 10, height: 11)
                         }
@@ -155,22 +155,34 @@ struct HistoryView: View {
     }
 
     private func loggedActivities(on date: Date) -> [LoggedActivity] {
+        let dayEntries = entries.filter { calendar.isDate(date, inSameDayAs: $0.day(in: calendar)) }
+        let checkmarks = Habit.visibleCatalog(habits).compactMap { habit -> LoggedActivity? in
+            let checked = habit.isChecklist
+                ? habit.isChecked(on: date, entries: dayEntries, calendar: calendar, variants: habits)
+                : habit.hasRecordedCheckmark(on: date, calendar: calendar)
+            guard checked else { return nil }
+            return LoggedActivity(id: .checkmark(habit.id), source: habit.goalSource, name: habit.name,
+                                  icon: habit.icon, amount: nil, unit: "")
+        }
         let oldLogs = habits.compactMap { habit -> LoggedActivity? in
             guard habit.unit != .steps, habit.hasEntry(on: date) else { return nil }
-            return LoggedActivity(id: habit.id, source: habit.goalSource, name: habit.name, icon: habit.icon,
-                                  amount: habit.amount(on: date), unit: habit.unit.shortLabel)
+            return LoggedActivity(id: .legacy(habit.id), source: habit.goalSource, name: habit.name, icon: habit.icon,
+                                  amount: habit.amount(on: date), unit: habit.unit.shortLabel,
+                                  archivedMeasurement: habit.isChecklist || habit.isNightBrushing)
         }
-        let newLogs = entries.compactMap { entry -> LoggedActivity? in
-            guard calendar.isDate(date, inSameDayAs: entry.day(in: calendar)) else { return nil }
+        let newLogs = dayEntries.compactMap { entry -> LoggedActivity? in
             let goal = goals.first { $0.id == entry.goalID } ?? entry.goal
             switch goal.source {
             case .steps, .sleep: return nil
             default:
-                return LoggedActivity(id: entry.id, source: goal.source, name: goal.title(in: habits), icon: goal.icon(in: habits),
-                                      amount: entry.amount, unit: goal.measureLabel(for: entry.amount))
+                let checklist = habits.contains { $0.goalSource == goal.source && ($0.isChecklist || $0.isNightBrushing) }
+                return LoggedActivity(id: .entry(entry.id), source: goal.source, name: goal.title(in: habits),
+                                      icon: goal.icon(in: habits), amount: entry.amount,
+                                      unit: entry.goal.measureLabel(for: entry.amount),
+                                      archivedMeasurement: checklist)
             }
         }
-        return oldLogs + newLogs
+        return checkmarks + oldLogs + newLogs
     }
 
     private func icon(for workout: HealthWorkout) -> String {
@@ -231,12 +243,19 @@ struct CalendarActivityMark {
 }
 
 private struct LoggedActivity: Identifiable {
-    let id: UUID
+    enum ID: Hashable {
+        case checkmark(UUID)
+        case legacy(UUID)
+        case entry(UUID)
+    }
+
+    let id: ID
     let source: GoalSource
     let name: String
     let icon: String
-    let amount: Int
+    let amount: Int?
     let unit: String
+    var archivedMeasurement = false
 }
 
 private struct ActivityDaySheet: View {
@@ -259,17 +278,8 @@ private struct ActivityDaySheet: View {
                     Text("No activities available for this date.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(activities) { activity in
-                    Label {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(activity.name)
-                            Text("\(activity.amount.formatted()) \(activity.unit)")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: activity.icon)
-                    }
+                ForEach(activities.filter { !$0.archivedMeasurement }) { activity in
+                    activityRow(activity)
                 }
                 ForEach(workouts) { workout in
                     Label {
@@ -286,6 +296,14 @@ private struct ActivityDaySheet: View {
                         }
                     } icon: {
                         Image(systemName: iconForWorkout(workout))
+                    }
+                }
+                let archive = activities.filter(\.archivedMeasurement)
+                if !archive.isEmpty {
+                    Section("Earlier measured entries") {
+                        ForEach(archive) { activity in
+                            activityRow(activity)
+                        }
                     }
                 }
             }
@@ -308,4 +326,17 @@ private struct ActivityDaySheet: View {
             }
         }
     }
+    private func activityRow(_ activity: LoggedActivity) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(activity.name)
+                Text(activity.amount.map { "\($0.formatted()) \(activity.unit)" } ?? "Done")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        } icon: {
+            ActivityIcon(symbol: activity.icon)
+        }
+    }
+
 }

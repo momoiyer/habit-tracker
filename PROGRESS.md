@@ -11,7 +11,8 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 | Daily, Activities, Goals, Settings, and History tabs | Merged (#4) | Use the dated Daily checklist, create or pin an activity, set a measured goal, manage Health access, and browse the icon calendar. |
 | Goal-first Daily and activity details | Merged (#5) | Show goal progress on Daily, edit activities and icons, browse detailed activity history, and manage current Health access. |
 | Activity icons, calendar marks, and Daily defaults | Merged | Update the activity catalog and shared header, keep one calendar mark per activity type, and apply the daily goal defaults once. |
-| Initial goal history and more daily examples | In review | Apply current goals and starter examples to dates before setup once. A new goal starts on its creation day. |
+| Initial goal history and more daily examples | Merged (#7) | Apply current goals and starter examples to dates before setup once. A new goal starts on its creation day. |
+| Compact Daily, one-tap checklist, and date browsing | In review | Toggle a routine directly, log a quantity from its measured row, browse nearby and older dates, and show records in History. |
 | 4. Check-ins and private logs | Planned | Save, edit, and delete mood, energy, stress, journal, and alcohol or other substance entries offline. Verify sensitive details stay out of notification previews. |
 | 5. Review and Phase 1 polish | Planned | Review manual and imported activity together. Verify activity labels, empty and unavailable states, and the daily workflow on the owner's iPhone. |
 | Phase 2. Period tracking | Deferred | Define scope and acceptance criteria when Phase 2 starts. |
@@ -33,6 +34,10 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 
 - Initial goal history passed all twenty-one tests on the iPhone 17e simulator and physical iPhone 17 Pro. The tests verify that existing goals use synthetic past records, new goals remain prospective, examples do not duplicate existing goals, and removed examples stay removed. The updated build was installed and launched on the iPhone. Live earlier-day values remain for the owner to confirm.
 
+- Compact Daily passed all twenty-four tests on the iPhone 17 simulator and physical iPhone 17 Pro, including direct measured entry, checklist toggle and relaunch, and historical amount preservation. Compact rows were visually reviewed in light, dark, and the largest text size. The updated app was launched on the physical iPhone.
+
+- Date browsing and nighttime brushing passed all twenty-six tests on the iPhone 17e simulator and physical iPhone 17 Pro. Coverage includes week navigation, the Today shortcut, opening the month picker, and consolidating legacy brushing history. The date strip was also visually checked at standard and the largest text size on the iPhone 17 simulator. The updated app was launched on the physical iPhone.
+
 ## Apple Health behavior
 
 - Apple Health remains the source of truth. The app reads the selected date on demand and rereads Today on foreground entry, on manual refresh, and about once a minute while open. Watch activity can appear after the Watch syncs to Apple Health.
@@ -42,13 +47,13 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 
 ## Recurring goals
 
-- Create a daily, weekly, or monthly target from Today. A goal counts either distinct completed days for a pinned habit or matching workout sessions read from Apple Health. Calendar boundaries follow the device's calendar and week settings. New goals exclude activity before their start day. The one-time initial goal migration and starter examples include available earlier progress.
+- Create daily, weekly, or monthly targets in Goals. Progress uses the activity’s measured unit and available Apple Health data. Legacy completed-day goals keep their original counting. Calendar boundaries follow the device's calendar and week settings. New goals exclude activity before their start day. The one-time initial goal migration and starter examples include available earlier progress.
 - Apple Health workouts are counted once per UUID. Manual habits and Apple Health workout goals each use one source. Combining a manually recorded workout with its imported counterpart is follow-up work. Activity goals support the catalog unit, while Health workout goals can count sessions or minutes. Health step goals use daily aggregates. Upper limits are a future goal type.
 
 ## Navigation and activity catalog
 
-- Daily opens on today and shows goals and their progress. Manual entries are linked to the chosen goal. A manual step or sleep entry replaces that goal's total for the selected day. A manual workout entry adds a session or its minutes and can be removed if Apple Health later imports the same workout. The app does not write to Apple Health.
-- Activities provides starter items and a shared editor for names, icons, units, and suggested quantities. Imported units and units attached to previously logged activity quantities stay fixed to preserve their meaning. Pin controls were retired with the standalone Daily habit list.
+- Daily opens on today with compact goal progress and a one-tap checklist. Tap a measured goal to add, edit, or remove an entry for that goal. A manual step or sleep entry replaces that goal's total for the selected day. A manual workout entry adds a session or its minutes and can be removed if Apple Health later imports the same workout. The app does not write to Apple Health.
+- Activities provides starter items and a shared editor for names, icons, and Checklist or Measured tracking. Measured activities also have units and suggested quantities. Imported units and units attached to previously logged activity quantities stay fixed to preserve their meaning. Pin controls were retired with the standalone Daily habit list.
 - History uses the month grid for activity marks. A date opens a detail sheet with individual logs and workout durations, plus steps associated with a walk when readable. General step and sleep totals stay off the calendar. Settings shows whether Health access was requested, where to review it, and the appearance preference.
 
 ## Activity polish
@@ -61,6 +66,17 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 
 - One local migration extends current goals to earlier dates and offers daily examples for Steps, Sleep, Workout, and Meditation when the corresponding goal does not already exist. Existing targets, periods, and entries are preserved.
 - Previous-day progress uses available HealthKit records or existing manual entries. The migration creates targets only. Goals created later start on their creation day, and examples removed after setup are not added again.
+
+## Checklist and measured entries
+
+- Checklists appear in Daily without numeric goals. The starter routines cover morning and night supplements, nighttime brushing, protein shake and bar, chia water, journaling, shower, and coffee. Tap to mark done or undo for the selected date.
+- Legacy manual entries can supply the initial checked state. The checklist override preserves the underlying historical amounts. History presents checked routines as completed activities and retains earlier measurements in the day details.
+- Measured rows show the recorded amount, target, and remaining progress together. Tap the row to edit its own dated entries. Existing numeric goals linked to checklist items remain available in Goals.
+
+## Daily date browsing
+
+- Daily groups measured rows under Auto tracking and lists one-tap routines under Checklist. The week strip highlights the selected date and marks today. Browse weeks, open the month calendar, or return to Today.
+- Brush teeth at night is the single brushing row in Daily and Activities. An older brushing entry can supply its done state. Earlier measurements remain available in the History day details. The custom tooth glyph is selectable in the activity icon picker.
 
 ## Development setup
 

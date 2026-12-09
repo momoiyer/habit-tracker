@@ -23,7 +23,7 @@ struct ActivitiesView: View {
                 .accessibilityIdentifier("add-activity")
 
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(store.allActivities) { activity in
+                    ForEach(Habit.visibleCatalog(store.allActivities)) { activity in
                         activityRow(activity)
                     }
                 }
@@ -41,7 +41,7 @@ struct ActivitiesView: View {
             selection = EditorSelection(activity: activity)
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: activity.icon)
+                ActivityIcon(symbol: activity.icon)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Color("AccentColor"))
                     .frame(width: 24)
@@ -49,7 +49,7 @@ struct ActivitiesView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(activity.name)
                         .font(.headline)
-                    Text(activity.unit.title)
+                    Text(activity.isChecklist ? "Checklist" : activity.unit.title)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -65,7 +65,7 @@ struct ActivitiesView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Edit \(activity.name)")
-        .accessibilityValue(activity.unit.title)
+        .accessibilityValue(activity.isChecklist ? "Checklist" : activity.unit.title)
     }
 
     private struct EditorSelection: Identifiable {
@@ -80,6 +80,7 @@ private struct ActivityEditor: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
+    @State private var trackingMode: TrackingMode
     @State private var unit: ActivityUnit
     @State private var increment: Int
     @State private var icon: String
@@ -89,6 +90,7 @@ private struct ActivityEditor: View {
         self.store = store
         self.activity = activity
         _name = State(initialValue: activity?.name ?? "")
+        _trackingMode = State(initialValue: activity?.isChecklist == true ? .checklist : .measured)
         _unit = State(initialValue: activity?.unit ?? .count)
         _increment = State(initialValue: activity?.increment ?? 1)
         _icon = State(initialValue: activity?.icon ?? "sparkle")
@@ -111,7 +113,7 @@ private struct ActivityEditor: View {
                     ActivityIconPicker(selection: $icon)
                 } label: {
                     LabeledContent("Icon") {
-                        Image(systemName: icon)
+                        ActivityIcon(symbol: icon)
                             .foregroundStyle(Color("AccentColor"))
                     }
                 }
@@ -124,7 +126,21 @@ private struct ActivityEditor: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    manualFields
+                    Section {
+                        Picker("Tracking mode", selection: $trackingMode) {
+                            ForEach(TrackingMode.allCases) { mode in
+                                Text(mode.rawValue).tag(mode)
+                            }
+                        }
+                        .accessibilityIdentifier("activity-tracking-mode")
+                    } footer: {
+                        if trackingMode == .checklist {
+                            Text("Check it off in Daily. It resets each day.")
+                        }
+                    }
+                    if trackingMode == .measured {
+                        manualFields
+                    }
                 }
 
                 if saveFailed {
@@ -173,12 +189,24 @@ private struct ActivityEditor: View {
         }
     }
 
+    private enum TrackingMode: String, CaseIterable, Identifiable {
+        case checklist = "Checklist"
+        case measured = "Measured"
+
+        var id: Self { self }
+    }
+
     private func save() {
         do {
             if let activity {
-                try store.updateActivity(id: activity.id, name: name, unit: unit, increment: increment, icon: icon)
+                try store.updateActivity(
+                    id: activity.id, name: name, unit: unit, increment: increment, icon: icon,
+                    checklist: trackingMode == .checklist
+                )
             } else {
-                try store.add(name, unit: unit, increment: increment, icon: icon)
+                try store.add(
+                    name, unit: unit, increment: increment, icon: icon, checklist: trackingMode == .checklist
+                )
             }
             dismiss()
         } catch {
@@ -192,6 +220,7 @@ private struct ActivityIconPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     private static let choices: [(symbol: String, name: String)] = [
+        (ActivityIcon.tooth, "Tooth"),
         ("sparkle", "Sparkle"), ("figure.yoga", "Yoga"), ("figure.walk", "Walk"),
         ("figure.walk.treadmill", "Treadmill"), ("shoeprints.fill", "Footprints"),
         ("figure.run", "Run"), ("figure.hiking", "Hiking"), ("bicycle", "Bicycle"),
@@ -223,7 +252,7 @@ private struct ActivityIconPicker: View {
                         selection = choice.symbol
                         dismiss()
                     } label: {
-                        Image(systemName: choice.symbol)
+                        ActivityIcon(symbol: choice.symbol)
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(Color("AccentColor"))
                             .frame(maxWidth: .infinity, minHeight: 56)
