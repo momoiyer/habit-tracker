@@ -5,7 +5,7 @@ struct GoalEntry: Codable, Identifiable {
     var id = UUID()
     let goal: Goal
     let date: Date
-    let amount: Int
+    var amount: Int
     var timeZone: TimeZone?
 
     func day(in calendar: Calendar = .current) -> Date {
@@ -138,6 +138,15 @@ final class GoalStore {
             $0.goalID != current.id || $0.day(in: calendar) != day
         } : entries
         try persist(goals: goals, entries: previous + [GoalEntry(goal: current, date: day, amount: amount, timeZone: calendar.timeZone)])
+    }
+
+    func updateEntry(_ id: UUID, amount: Int) throws {
+        guard (1...10_000_000).contains(amount), let index = entries.firstIndex(where: { $0.id == id }),
+              !entries[index].goal.countsCompletedDays || amount == 1
+        else { throw CocoaError(.validationMissingMandatoryProperty) }
+        var updated = entries
+        updated[index].amount = amount
+        try persist(goals: goals, entries: updated)
     }
 
     func removeEntry(_ id: UUID) throws {

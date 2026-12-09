@@ -9,7 +9,7 @@ struct GoalsSection: View {
     @State private var storeRefreshID = UUID()
 
     var body: some View {
-        GoalProgressSummary(goals: store.goals, habits: habits, date: now,
+        GoalProgressSummary(goals: store.goals.filter { !tracksChecklist($0) }, habits: habits, date: now,
                             entries: store.entries, refreshID: storeRefreshID) { amounts in
             VStack(alignment: .leading, spacing: 12) {
                 Text("Your goals")
@@ -43,13 +43,21 @@ struct GoalsSection: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label(goal.title(in: habits), systemImage: goal.icon(in: habits)).font(.headline)
+                    Label {
+                        Text(goal.title(in: habits))
+                    } icon: {
+                        ActivityIcon(symbol: goal.icon(in: habits))
+                    }
+                    .font(.headline)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .accessibilityHidden(true)
                 }
-                if let count {
+                if tracksChecklist(goal) {
+                    Text("Checklist in Daily")
+                        .foregroundStyle(.secondary)
+                } else if let count {
                     Text("\(count.formatted()) of \(goal.target.formatted()) \(goal.measureLabel(for: goal.target)) · \(goal.period.title)")
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("goal-progress")
@@ -67,6 +75,11 @@ struct GoalsSection: View {
             .background(.background, in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+    }
+
+    private func tracksChecklist(_ goal: Goal) -> Bool {
+        guard case .habit(let id) = goal.source else { return false }
+        return habits.first(where: { $0.id == id }).map { $0.isChecklist || $0.isNightBrushing } == true
     }
 
     private struct Editor: Identifiable {

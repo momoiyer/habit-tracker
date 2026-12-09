@@ -17,7 +17,7 @@ struct GoalEditor: View {
         self.store = store
         self.habits = habits
         self.goal = goal
-        let source = goal?.source ?? habits.first?.goalSource ?? .workout(.anyWorkout)
+        let source = goal?.source ?? habits.first(where: { !$0.isChecklist && !$0.isNightBrushing })?.goalSource ?? .workout(.anyWorkout)
         _source = State(initialValue: source)
         _measure = State(initialValue: goal?.measure ?? Self.units(for: source, habits: habits).first ?? .count)
         _period = State(initialValue: goal?.period ?? .daily)
@@ -47,11 +47,16 @@ struct GoalEditor: View {
     }
 
     private var options: [(source: GoalSource, name: String)] {
-        let activities = habits.map { (source: $0.goalSource, name: $0.name) }
+        let activities = habits.filter { !$0.isChecklist && !$0.isNightBrushing }.map { (source: $0.goalSource, name: $0.name) }
         let legacyWorkouts = WorkoutGoalKind.allCases.filter { kind in
             !activities.contains { $0.source == .workout(kind) }
         }.map { (source: GoalSource.workout($0), name: $0.title) }
         return activities + legacyWorkouts
+    }
+
+    private var tracksChecklist: Bool {
+        guard case .habit(let id) = source else { return false }
+        return habits.first(where: { $0.id == id }).map { $0.isChecklist || $0.isNightBrushing } == true
     }
 
     private var maximumTarget: Int {
@@ -80,28 +85,33 @@ struct GoalEditor: View {
                         }
                     }
                 }
-                Picker("Repeats", selection: $period) {
-                    ForEach(GoalPeriod.allCases) { period in
-                        Text(period.title).tag(period)
-                    }
-                }
-                if availableUnits.count > 1 {
-                    Picker("Unit", selection: $measure) {
-                        ForEach(availableUnits) { unit in
-                            Text(unit.title).tag(unit)
+                if tracksChecklist {
+                    Text("This activity is a checklist item in Daily.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker("Repeats", selection: $period) {
+                        ForEach(GoalPeriod.allCases) { period in
+                            Text(period.title).tag(period)
                         }
                     }
-                } else {
-                    LabeledContent("Unit", value: goal?.countsCompletedDays == true ? "Days" : measure.title)
-                }
-                LabeledContent("Target") {
-                    TextField("Target", value: $target, format: .number)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.trailing)
-                        .accessibilityIdentifier("goal-target")
-                }
-                Button("Use suggested target: \(suggestedTarget.formatted()) \(goal?.countsCompletedDays == true ? "days" : measure.shortLabel)") {
-                    target = suggestedTarget
+                    if availableUnits.count > 1 {
+                        Picker("Unit", selection: $measure) {
+                            ForEach(availableUnits) { unit in
+                                Text(unit.title).tag(unit)
+                            }
+                        }
+                    } else {
+                        LabeledContent("Unit", value: goal?.countsCompletedDays == true ? "Days" : measure.title)
+                    }
+                    LabeledContent("Target") {
+                        TextField("Target", value: $target, format: .number)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("goal-target")
+                    }
+                    Button("Use suggested target: \(suggestedTarget.formatted()) \(goal?.countsCompletedDays == true ? "days" : measure.shortLabel)") {
+                        target = suggestedTarget
+                    }
                 }
                 if let goal {
                     if goal.includesPastDates == true {
@@ -126,8 +136,12 @@ struct GoalEditor: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save goal", action: save)
-                        .disabled(target < 1 || target > maximumTarget)
+                    if tracksChecklist {
+                        Button("Done") { dismiss() }
+                    } else {
+                        Button("Save goal", action: save)
+                            .disabled(target < 1 || target > maximumTarget)
+                    }
                 }
             }
             .confirmationDialog("Remove this goal?", isPresented: $confirmingRemoval, titleVisibility: .visible) {

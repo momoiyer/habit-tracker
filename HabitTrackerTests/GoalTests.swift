@@ -218,4 +218,67 @@ final class GoalTests: XCTestCase {
                         startTimeZone: calendar.timeZone, unit: .minutes, includesPastDates: true)
         XCTAssertEqual(goal.workoutCount([workout], on: day(4, hour: 12), calendar: calendar), 30)
     }
+
+    func testChecklistOverridesALegacyEntryWithoutRemovingItsQuantity() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = HabitStore(directory: directory)
+        let shake = try XCTUnwrap(store.allActivities.first { $0.name == "Protein shake" })
+        let date = Calendar.current.startOfDay(for: .now)
+        let goal = Goal(source: shake.goalSource, period: .daily, target: 2, startDate: date, unit: .servings)
+        let entry = GoalEntry(goal: goal, date: date, amount: 2, timeZone: .current)
+        XCTAssertTrue(shake.isChecklist)
+        XCTAssertTrue(shake.isChecked(on: date, entries: [entry]))
+
+        try store.setChecked(false, for: shake.id, on: date)
+        let unchecked = try XCTUnwrap(HabitStore(directory: directory).allActivities.first { $0.id == shake.id })
+        XCTAssertFalse(unchecked.isChecked(on: date, entries: [entry]))
+        XCTAssertEqual(entry.amount, 2)
+
+        try store.setChecked(true, for: shake.id, on: date)
+        let checked = try XCTUnwrap(HabitStore(directory: directory).allActivities.first { $0.id == shake.id })
+        XCTAssertTrue(checked.isChecked(on: date, entries: []))
+        let previous = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: date))
+        XCTAssertFalse(checked.isChecked(on: previous, entries: []))
+    }
+
+    func testUpdatingMeasuredEntryKeepsItsIdentityAndDate() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = GoalStore(directory: directory)
+        let date = Date()
+        let goal = Goal(source: .workout(.yoga), period: .daily, target: 30, startDate: date, unit: .minutes)
+        try store.save(goal)
+        try store.addEntry(goal: goal, amount: 15, date: date)
+        let original = try XCTUnwrap(store.entries.first)
+        try store.updateEntry(original.id, amount: 20)
+        let reloaded = GoalStore(directory: directory)
+        XCTAssertEqual(reloaded.entries.count, 1)
+        let updated = try XCTUnwrap(reloaded.entries.first)
+        XCTAssertEqual(updated.id, original.id)
+        XCTAssertEqual(updated.date, original.date)
+        XCTAssertEqual(updated.goalID, goal.id)
+        XCTAssertEqual(updated.amount, 20)
+    }
+
+    func testNightBrushingConsolidatesLegacyNameAndKeepsTheOldEntry() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = HabitStore(directory: directory)
+        try store.add("Brush teeth", checklist: true)
+        let legacy = try XCTUnwrap(store.allActivities.first { $0.name == "Brush teeth" })
+        let night = try XCTUnwrap(Habit.visibleCatalog(store.allActivities).first { $0.name == "Brush teeth at night" })
+        XCTAssertEqual(Habit.visibleCatalog(store.allActivities).filter(\.isNightBrushing).count, 1)
+        XCTAssertEqual(night.icon, "tooth")
+        let date = Calendar.current.startOfDay(for: .now)
+        let oldGoal = Goal(source: legacy.goalSource, period: .daily, target: 1, startDate: date)
+        let entry = GoalEntry(goal: oldGoal, date: date, amount: 1, timeZone: .current)
+        XCTAssertTrue(night.isChecked(on: date, entries: [entry], variants: store.allActivities))
+
+        try store.setChecked(false, for: night.id, on: date)
+        let reloaded = HabitStore(directory: directory)
+        let current = try XCTUnwrap(reloaded.allActivities.first { $0.id == night.id })
+        XCTAssertFalse(current.isChecked(on: date, entries: [entry], variants: reloaded.allActivities))
+        XCTAssertEqual(entry.goal.source, legacy.goalSource)
+    }
 }
