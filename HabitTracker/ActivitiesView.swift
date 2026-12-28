@@ -22,18 +22,31 @@ struct ActivitiesView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("add-activity")
 
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Habit.visibleCatalog(store.allActivities)) { activity in
-                        activityRow(activity)
+                let catalog = Habit.visibleCatalog(store.allActivities)
+                ForEach(Habit.Category.allCases, id: \.self) { category in
+                    let items = catalog.filter { $0.category == category }
+                    if !items.isEmpty {
+                        if category == .personal {
+                            DisclosureGroup(category.rawValue) { rows(items) }
+                        } else {
+                            Text(category.rawValue).font(.headline)
+                            rows(items)
+                        }
                     }
                 }
-                .padding(.horizontal, 14)
-                .background(.background, in: RoundedRectangle(cornerRadius: 16))
             }
         }
         .sheet(item: $selection) { selection in
             ActivityEditor(store: store, activity: selection.activity)
         }
+    }
+
+    private func rows(_ items: [Habit]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(items) { activity in activityRow(activity) }
+        }
+        .padding(.horizontal, 14)
+        .background(.background, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func activityRow(_ activity: Habit) -> some View {
@@ -100,7 +113,7 @@ private struct ActivityEditor: View {
         switch unit {
         case .minutes: 1440
         case .steps: 50_000
-        case .count, .servings: 100
+        case .count, .servings, .halfDrinks: 100
         }
     }
 
@@ -120,7 +133,10 @@ private struct ActivityEditor: View {
                 .accessibilityValue(ActivityIconPicker.name(for: icon))
                 .accessibilityIdentifier("activity-icon-picker")
 
-                if activity?.healthSource != nil {
+                if activity?.isLifeLog == true {
+                    LabeledContent("Unit", value: unit.title)
+                    Text("Use Log activity in Daily to add or change entries.")
+                } else if activity?.healthSource != nil {
                     LabeledContent("Unit", value: unit.title)
                     Text("Apple Health supplies measurements for this activity.")
                         .font(.footnote)
@@ -149,7 +165,7 @@ private struct ActivityEditor: View {
             }
             .onChange(of: unit) { _, unit in
                 switch unit {
-                case .count, .servings: increment = 1
+                case .count, .servings, .halfDrinks: increment = 1
                 case .minutes: increment = 10
                 case .steps: increment = 1_000
                 }
@@ -174,7 +190,7 @@ private struct ActivityEditor: View {
                 LabeledContent("Unit", value: unit.title)
             } else {
                 Picker("Unit", selection: $unit) {
-                    ForEach(ActivityUnit.allCases) { unit in
+                    ForEach(ActivityUnit.allCases.filter { $0 != .halfDrinks }) { unit in
                         Text(unit.title).tag(unit)
                     }
                 }

@@ -2,12 +2,13 @@ import Foundation
 import Observation
 
 enum ActivityUnit: String, Codable, CaseIterable, Identifiable {
-    case count, minutes, servings, steps
+    case count, minutes, servings, steps, halfDrinks
 
     var id: Self { self }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .halfDrinks ? "Standard drinks" : rawValue.capitalized }
     var shortLabel: String {
         switch self {
+        case .halfDrinks: "half drinks"
         case .count: "times"
         case .minutes: "min"
         case .servings: "servings"
@@ -128,8 +129,69 @@ struct Habit: Codable, Identifiable {
              health: .workout(.indoorCycling)),
         seed(19, "Outdoor cycling", WorkoutGoalKind.outdoorCycling.icon, .minutes, 30,
              health: .workout(.outdoorCycling)),
-        seed(20, nightBrushingName, "tooth", checklist: true)
+        seed(20, nightBrushingName, "tooth", checklist: true),
+        seed(21, "Reading", "book", .minutes, 15),
+        seed(22, "Knitting", "scissors", .minutes, 15),
+        seed(23, "Master Mind", "play.rectangle", .minutes, 10),
+        seed(24, "Bath", "bathtub"),
+        seed(25, "Sex", "heart.fill"),
+        seed(26, "Alcohol", "wineglass", .halfDrinks, 2)
     ]
+
+    // Only match catalog IDs. A custom activity with the same name keeps its own behavior.
+    private var catalogIndex: UInt8? {
+        Self.seeds.contains { $0.id == id } ? id.uuid.15 : nil
+    }
+
+    enum Category: String, CaseIterable {
+        case movement = "Movement", learning = "Learning & hobbies", care = "Care & rest"
+        case nutrition = "Food & drink", personal = "Personal", other = "Other"
+    }
+
+    var category: Category {
+        switch catalogIndex {
+        case 21, 22, 23, 11: .learning
+        case 4, 5, 12, 14, 17, 20, 24: .care
+        case 1, 2, 3, 6, 13, 15, 18, 19: .movement
+        case 7, 8, 9, 10, 16: .nutrition
+        case 25, 26: .personal
+        default: .other
+        }
+    }
+
+    var isLifeLog: Bool { (21...26).contains(catalogIndex ?? 0) }
+    var supportsGoal: Bool { !isChecklist && !isNightBrushing && category != .personal }
+    var isClass: Bool { catalogIndex == 23 }
+
+    var suggestedPeriod: GoalPeriod { isClass ? .daily : unit == .minutes ? .weekly : .monthly }
+    func suggestedAmount(for period: GoalPeriod) -> Int {
+        period == .weekly && unit == .minutes ? 60 : increment
+    }
+
+    func quantity(_ amount: Int) -> String {
+        if unit == .halfDrinks {
+            let drinks = Double(amount) / 2
+            return "\(drinks.formatted()) standard \(amount == 2 ? "drink" : "drinks")"
+        }
+        if unit == .count && amount == 1 { return "1 time" }
+        return "\(amount.formatted()) \(unit.shortLabel)"
+    }
+
+    func summary(_ period: GoalPeriod, through date: Date, calendar: Calendar = .current) -> (amount: Int, days: Int, loggedDays: Int) {
+        guard var day = calendar.dateInterval(of: period.component, for: date)?.start else { return (0, 0, 0) }
+        var total = 0
+        var days = 0
+        var loggedDays = 0
+        while day <= date {
+            let value = amount(on: day, calendar: calendar)
+            total += value
+            if value > 0 { days += 1 }
+            if entries?[Self.dayKey(for: day, calendar: calendar)] != nil { loggedDays += 1 }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return (total, days, loggedDays)
+    }
 
     func applyingCatalogDefaults() -> Habit {
         guard let seed = Self.seeds.first(where: { $0.id == id }) else { return self }
@@ -226,6 +288,32 @@ final class HabitStore {
         var checkmarks = activity.checkmarks ?? [:]
         checkmarks[Habit.dayKey(for: date)] = checked
         activity.checkmarks = checkmarks
+        try saveActivity(activity)
+    }
+
+    func record(_ id: Habit.ID, on date: Date, amount: Int?, replacing index: Int? = nil) throws {
+        guard var activity = allActivities.first(where: { $0.id == id }), activity.isLifeLog,
+              Calendar.current.startOfDay(for: date) <= Calendar.current.startOfDay(for: .now)
+        else { throw CocoaError(.validationMissingMandatoryProperty) }
+        let key = Habit.dayKey(for: date)
+        var entries = activity.entries ?? [:]
+        var values = entries[key] ?? []
+        if let index {
+            guard values.indices.contains(index) else { throw CocoaError(.validationMissingMandatoryProperty) }
+            values.remove(at: index)
+        }
+        if let amount {
+            guard (1...1440).contains(amount) || (amount == 0 && activity.unit == .halfDrinks)
+            else { throw CocoaError(.validationMissingMandatoryProperty) }
+            if amount == 0 {
+                guard values.isEmpty else { throw CocoaError(.validationMissingMandatoryProperty) }
+            } else if values == [0] {
+                values = []
+            }
+            values.insert(amount, at: min(index ?? values.count, values.count))
+        }
+        entries[key] = values.isEmpty ? nil : values
+        activity.entries = entries
         try saveActivity(activity)
     }
 

@@ -115,6 +115,7 @@ struct Goal: Codable, Identifiable, Hashable {
         guard amount == 1 else { return measureLabel }
         if countsCompletedDays { return "day" }
         switch measure {
+        case .halfDrinks: return "half drink"
         case .count: return "time"
         case .minutes: return "min"
         case .servings: return "serving"

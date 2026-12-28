@@ -9,6 +9,7 @@ struct TodayView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = .daily
     @State private var selectedDay: Date?
+    @State private var lifeLog: LifeSelection?
     @State private var entrySelection: EntrySelection?
     @State private var checklistUpdateFailed = false
     @State private var refreshID = UUID()
@@ -30,6 +31,9 @@ struct TodayView: View {
             guard phase == .active else { return }
             if store.loadFailed { store.reload() }
             if goals.loadFailed { goals.reload() }
+        }
+        .sheet(item: $lifeLog) { selection in
+            LifeLogSheet(store: store, goals: goals, date: selection.date, initial: selection.activity)
         }
         .sheet(item: $entrySelection) { entry in
             GoalEntrySheet(store: goals, habits: store.allActivities, date: entry.date, goal: entry.goal)
@@ -88,7 +92,20 @@ struct TodayView: View {
             .addingTimeInterval(-1)
 
         return VStack(alignment: .leading, spacing: 26) {
-            pageTitle(isToday ? "Today" : "Daily")
+            HStack {
+                pageTitle(isToday ? "Today" : "Daily")
+                Spacer()
+                Button {
+                    lifeLog = LifeSelection(date: day)
+                } label: {
+                    Label("Log activity", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 32)
+                }
+                .buttonStyle(.bordered)
+                .disabled(store.loadFailed)
+                .accessibilityIdentifier("life-log")
+            }
 
             trackingDatePicker(day: day, today: today, calendar: calendar)
 
@@ -202,19 +219,27 @@ struct TodayView: View {
                 }
             }
         } else {
-            Text("Auto tracking")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
             GoalProgressSummary(
                 goals: active, habits: activities, date: date, entries: goals.entries, refreshID: refreshID
             ) { progress in
-                VStack(spacing: 0) {
-                    ForEach(active) { goal in
-                        goalRow(goal, activities: activities, date: date, progress: progress[goal.id])
-                        if goal.id != active.last?.id { Divider().padding(.horizontal, 12) }
+                ForEach(["Auto tracking", "Manual goals"], id: \.self) { group in
+                    let rows = active.filter { goal in
+                        if case .habit = goal.source { return group == "Manual goals" }
+                        return group == "Auto tracking"
+                    }
+                    if !rows.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(group).font(.headline).accessibilityAddTraits(.isHeader)
+                            VStack(spacing: 0) {
+                                ForEach(rows) { goal in
+                                    goalRow(goal, activities: activities, date: date, progress: progress[goal.id])
+                                    if goal.id != rows.last?.id { Divider().padding(.horizontal, 12) }
+                                }
+                            }
+                            .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                        }
                     }
                 }
-                .background(.background, in: RoundedRectangle(cornerRadius: 14))
             }
         }
     }
@@ -225,7 +250,11 @@ struct TodayView: View {
             ?? "Target: \(quantityLabel(goal.target, goal: goal))"
         let status = goalStatus(goal, progress: progress)
         return Button {
-            entrySelection = EntrySelection(date: date, goal: goal)
+            if let activity = activities.first(where: { $0.goalSource == goal.source && $0.isLifeLog }) {
+                lifeLog = LifeSelection(date: date, activity: activity)
+            } else {
+                entrySelection = EntrySelection(date: date, goal: goal)
+            }
         } label: {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {

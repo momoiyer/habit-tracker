@@ -12,13 +12,16 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 | Goal-first Daily and activity details | Merged (#5) | Show goal progress on Daily, edit activities and icons, browse detailed activity history, and manage current Health access. |
 | Activity icons, calendar marks, and Daily defaults | Merged | Update the activity catalog and shared header, keep one calendar mark per activity type, and apply the daily goal defaults once. |
 | Initial goal history and more daily examples | Merged (#7) | Apply current goals and starter examples to dates before setup once. A new goal starts on its creation day. |
-| Compact Daily, one-tap checklist, and date browsing | In review | Toggle a routine directly, log a quantity from its measured row, browse nearby and older dates, and show records in History. |
+| Compact Daily, one-tap checklist, and date browsing | Merged (#8) | Toggle a routine directly, log a quantity from its measured row, browse nearby and older dates, and show records in History. |
+| Life logging | Ready for review | Record occasional activities without goals, edit and undo dated entries, and review weekly and monthly totals. |
 | 4. Check-ins and private logs | Planned | Save, edit, and delete mood, energy, stress, journal, and alcohol or other substance entries offline. Verify sensitive details stay out of notification previews. |
 | 5. Review and Phase 1 polish | Planned | Review manual and imported activity together. Verify activity labels, empty and unavailable states, and the daily workflow on the owner's iPhone. |
 | Phase 2. Period tracking | Deferred | Define scope and acceptance criteria when Phase 2 starts. |
 | Watch companion | Deferred | Follow the agreed scope in the product plan. |
 
 ## Current verification
+
+- Life logging passed 20 unit and 10 UI tests on the iPhone 17e simulator. Coverage includes repeated events, edits, explicit alcohol-free days, cross-period totals, and relaunch and removal. The signed app was updated in place and launched on the iPhone 17 Pro. Physical-device entry flows and VoiceOver remain unverified.
 
 - Both Today UI tests passed on the iPhone 17 simulator and the physical iPhone 17 Pro. They cover pinning, logging, undo, light mode by default, switching themes, and persistence across relaunches. The full accessibility review remains open.
 
@@ -55,6 +58,13 @@ The [product plan](PLAN.md) records scope and decisions. This tracker records de
 - Daily opens on today with compact goal progress and a one-tap checklist. Tap a measured goal to add, edit, or remove an entry for that goal. A manual step or sleep entry replaces that goal's total for the selected day. A manual workout entry adds a session or its minutes and can be removed if Apple Health later imports the same workout. The app does not write to Apple Health.
 - Activities provides starter items and a shared editor for names, icons, and Checklist or Measured tracking. Measured activities also have units and suggested quantities. Imported units and units attached to previously logged activity quantities stay fixed to preserve their meaning. Pin controls were retired with the standalone Daily habit list.
 - History uses the month grid for activity marks. A date opens a detail sheet with individual logs and workout durations, plus steps associated with a walk when readable. General step and sleep totals stay off the calendar. Settings shows whether Health access was requested, where to review it, and the appearance preference.
+
+## Life logging
+
+- Daily separates Apple Health goals, manual goals, and the checklist. Log activity opens a short list for the selected date. The Activities catalog groups existing routines and measurements alongside the new activities.
+- Reading, knitting, and Master Mind use minutes. Optional suggestions start at 60 minutes weekly for each hobby and 10 minutes daily for classes. Bath counts soaks independently of the shower checklist. A dated entry contributes to all matching goals active on that date. Removing a goal leaves the log intact.
+- Personal groups sex and alcohol behind a disclosure and omits their marks from the month grid. This is visual discretion only. The existing local file protection applies. Alcohol uses half increments of a [Canadian standard drink](https://www.ccsa.ca/sites/default/files/2025-05/CGAH-Standard-Drinks-Poster-en.pdf). Explicit alcohol-free days count as logged, and missing dates remain unknown. Neither personal activity has a minimum target.
+- The weekly and monthly summaries run through the selected date. Choose the last day of a past period to review the entire period.
 
 ## Activity polish
 

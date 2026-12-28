@@ -13,15 +13,17 @@ struct GoalEditor: View {
     @State private var saveFailed = false
     @State private var confirmingRemoval = false
 
-    init(store: GoalStore, habits: [Habit], goal: Goal?) {
+    init(store: GoalStore, habits: [Habit], goal: Goal?, activity: Habit? = nil) {
         self.store = store
         self.habits = habits
         self.goal = goal
-        let source = goal?.source ?? habits.first(where: { !$0.isChecklist && !$0.isNightBrushing })?.goalSource ?? .workout(.anyWorkout)
+        let selected = activity ?? habits.first(where: { $0.supportsGoal })
+        let source = goal?.source ?? selected?.goalSource ?? .workout(.anyWorkout)
+        let suggestion = selected?.isLifeLog == true ? selected : nil
         _source = State(initialValue: source)
         _measure = State(initialValue: goal?.measure ?? Self.units(for: source, habits: habits).first ?? .count)
-        _period = State(initialValue: goal?.period ?? .daily)
-        _target = State(initialValue: goal?.target ?? 1)
+        _period = State(initialValue: goal?.period ?? suggestion?.suggestedPeriod ?? .daily)
+        _target = State(initialValue: goal?.target ?? suggestion.map { $0.suggestedAmount(for: $0.suggestedPeriod) } ?? 1)
     }
 
     private var availableUnits: [ActivityUnit] {
@@ -47,7 +49,7 @@ struct GoalEditor: View {
     }
 
     private var options: [(source: GoalSource, name: String)] {
-        let activities = habits.filter { !$0.isChecklist && !$0.isNightBrushing }.map { (source: $0.goalSource, name: $0.name) }
+        let activities = habits.filter { $0.supportsGoal }.map { (source: $0.goalSource, name: $0.name) }
         let legacyWorkouts = WorkoutGoalKind.allCases.filter { kind in
             !activities.contains { $0.source == .workout(kind) }
         }.map { (source: GoalSource.workout($0), name: $0.title) }
@@ -69,6 +71,9 @@ struct GoalEditor: View {
     }
 
     private var suggestedTarget: Int {
+        if let item = habits.first(where: { $0.goalSource == source && $0.isLifeLog }) {
+            return item.suggestedAmount(for: period)
+        }
         if measure == .steps { return 10_000 }
         if source == .sleep { return 480 }
         if measure == .count { return 1 }
@@ -128,6 +133,9 @@ struct GoalEditor: View {
             .navigationTitle(goal == nil ? "Add goal" : "Edit goal")
             .onChange(of: source) { _, _ in
                 measure = availableUnits.first ?? .count
+                if let item = habits.first(where: { $0.goalSource == source && $0.isLifeLog }) {
+                    period = item.suggestedPeriod
+                }
                 target = suggestedTarget
             }
             .onChange(of: maximumTarget) { _, maximum in target = min(target, maximum) }
