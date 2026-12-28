@@ -282,3 +282,63 @@ final class GoalTests: XCTestCase {
         XCTAssertEqual(entry.goal.source, legacy.goalSource)
     }
 }
+
+extension GoalTests {
+    func testLifeEntriesShareGoalProgressAndPreserveEarlierDates() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = HabitStore(directory: directory)
+        let reading = try XCTUnwrap(store.allActivities.first { $0.name == "Reading" })
+        let date = Calendar.current.date(from: DateComponents(year: 2024, month: 2, day: 14, hour: 12))!
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: date)!
+        try store.record(reading.id, on: yesterday, amount: 10)
+        try store.record(reading.id, on: date, amount: reading.increment)
+        try store.record(reading.id, on: date, amount: 20)
+        try store.record(reading.id, on: date, amount: 30, replacing: 1)
+        let saved = try XCTUnwrap(HabitStore(directory: directory).habits.first)
+        let local = Calendar.current
+        XCTAssertEqual(saved.amount(on: date), 45)
+        XCTAssertEqual(saved.summary(.weekly, through: date).days, 2)
+        XCTAssertEqual(saved.summary(.monthly, through: yesterday).amount, 10)
+        for period in GoalPeriod.allCases {
+            let goal = Goal(source: saved.goalSource, period: period, target: 60,
+                            startDate: yesterday, unit: .minutes)
+            XCTAssertEqual(GoalProgressData().amount(for: goal, habits: [saved], entries: [],
+                                                     on: date, calendar: local), period == .daily ? 45 : 55)
+        }
+        try store.record(reading.id, on: date, amount: nil, replacing: 0)
+        XCTAssertEqual(store.habits.first?.amount(on: date), 30)
+        XCTAssertThrowsError(try store.record(reading.id, on: date, amount: 0))
+        XCTAssertThrowsError(try store.record(reading.id, on: .distantFuture, amount: 1))
+        XCTAssertThrowsError(try store.record(reading.id, on: date, amount: nil, replacing: 5))
+    }
+
+    func testPersonalLoggingSeparatesZeroFromMissingAndCountsRepeatedEvents() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = HabitStore(directory: directory)
+        let date = Date.now
+        let key = Habit.dayKey(for: date)
+        let drink = try XCTUnwrap(store.allActivities.first { $0.name == "Alcohol" })
+        XCTAssertFalse(drink.supportsGoal)
+        XCTAssertNil(drink.entries?[key])
+        try store.record(drink.id, on: date, amount: 0)
+        XCTAssertEqual(HabitStore(directory: directory).habits.first?.entries?[key], [0])
+        XCTAssertEqual(store.habits.first?.summary(.weekly, through: date).loggedDays, 1)
+        XCTAssertEqual(store.habits.first?.summary(.weekly, through: date).days, 0)
+        try store.record(drink.id, on: date, amount: drink.increment)
+        try store.record(drink.id, on: date, amount: 1)
+        XCTAssertEqual(store.habits.first?.entries?[key], [2, 1])
+        XCTAssertEqual(store.habits.first?.summary(.weekly, through: date).days, 1)
+        XCTAssertThrowsError(try store.record(drink.id, on: date, amount: 0))
+        let sex = try XCTUnwrap(store.allActivities.first { $0.name == "Sex" })
+        XCTAssertEqual(sex.amount(on: date), 0)
+        for _ in 0..<2 { try store.record(sex.id, on: date, amount: sex.increment) }
+        XCTAssertEqual(store.habits.first { $0.id == sex.id }?.amount(on: date), 2)
+        let bath = try XCTUnwrap(store.allActivities.first { $0.name == "Bath" })
+        let shower = try XCTUnwrap(store.allActivities.first { $0.name == "Shower" })
+        try store.record(bath.id, on: date, amount: 1)
+        XCTAssertFalse(store.allActivities.first { $0.id == shower.id }!.isChecked(on: date, entries: []))
+        XCTAssertThrowsError(try store.record(shower.id, on: date, amount: 1))
+    }
+}

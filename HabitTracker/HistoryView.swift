@@ -106,7 +106,7 @@ struct HistoryView: View {
     }
 
     private func dayButton(_ date: Date, height: CGFloat) -> some View {
-        let activities = loggedActivities(on: date).filter { !$0.archivedMeasurement }
+        let activities = loggedActivities(on: date).filter { !$0.archivedMeasurement && !$0.personal }
         let dayWorkouts = workouts(on: date)
         let marks = CalendarActivityMark.unique(
             activities.map { CalendarActivityMark(kind: .source($0.source), icon: $0.icon, name: $0.name) }
@@ -165,10 +165,13 @@ struct HistoryView: View {
                                   icon: habit.icon, amount: nil, unit: "")
         }
         let oldLogs = habits.compactMap { habit -> LoggedActivity? in
-            guard habit.unit != .steps, habit.hasEntry(on: date) else { return nil }
+            guard habit.unit != .steps, habit.hasEntry(on: date) ||
+                habit.entries?[Habit.dayKey(for: date)] == [0] else { return nil }
             return LoggedActivity(id: .legacy(habit.id), source: habit.goalSource, name: habit.name, icon: habit.icon,
                                   amount: habit.amount(on: date), unit: habit.unit.shortLabel,
-                                  archivedMeasurement: habit.isChecklist || habit.isNightBrushing)
+                                  archivedMeasurement: habit.isChecklist || habit.isNightBrushing,
+                                  personal: habit.category == .personal,
+                                  quantity: habit.isLifeLog ? habit.quantity(habit.amount(on: date)) : nil)
         }
         let newLogs = dayEntries.compactMap { entry -> LoggedActivity? in
             let goal = goals.first { $0.id == entry.goalID } ?? entry.goal
@@ -256,6 +259,8 @@ private struct LoggedActivity: Identifiable {
     let amount: Int?
     let unit: String
     var archivedMeasurement = false
+    var personal = false
+    var quantity: String?
 }
 
 private struct ActivityDaySheet: View {
@@ -278,7 +283,13 @@ private struct ActivityDaySheet: View {
                     Text("No activities available for this date.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(activities.filter { !$0.archivedMeasurement }) { activity in
+                let personal = activities.filter(\.personal)
+                if !personal.isEmpty {
+                    DisclosureGroup("Personal") {
+                        ForEach(personal) { activity in activityRow(activity) }
+                    }
+                }
+                ForEach(activities.filter { !$0.archivedMeasurement && !$0.personal }) { activity in
                     activityRow(activity)
                 }
                 ForEach(workouts) { workout in
@@ -330,7 +341,7 @@ private struct ActivityDaySheet: View {
         Label {
             VStack(alignment: .leading, spacing: 4) {
                 Text(activity.name)
-                Text(activity.amount.map { "\($0.formatted()) \(activity.unit)" } ?? "Done")
+                Text(activity.quantity ?? activity.amount.map { "\($0.formatted()) \(activity.unit)" } ?? "Done")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

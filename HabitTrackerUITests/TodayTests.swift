@@ -2,6 +2,39 @@ import XCTest
 
 final class TodayTests: XCTestCase {
     @MainActor
+    func testReadingWithoutGoalPersistsAndCanBeUndone() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
+
+        func openReading() {
+            app.launch()
+            let log = app.buttons["life-log"]
+            XCTAssertTrue(log.waitForExistence(timeout: 5))
+            log.tap()
+            let reading = app.buttons["Reading"]
+            XCTAssertTrue(reading.waitForExistence(timeout: 5))
+            reading.tap()
+        }
+
+        func assertMinutes(_ minutes: Int) {
+            let total = app.staticTexts.matching(identifier: "life-total")
+                .matching(NSPredicate(format: "label == %@", "\(minutes) min")).firstMatch
+            XCTAssertTrue(total.waitForExistence(timeout: 5), "Expected \(minutes) min of reading")
+        }
+
+        openReading()
+        assertMinutes(0)
+        app.buttons["life-add"].tap()
+        assertMinutes(15)
+
+        app.terminate()
+        openReading()
+        assertMinutes(15)
+        app.buttons["life-remove"].tap()
+        assertMinutes(0)
+    }
+
+    @MainActor
     func testEditingActivityAndIconSurvivesRelaunch() {
         let app = XCUIApplication()
         app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
@@ -174,5 +207,27 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Choose a date"].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
         XCTAssertTrue(previous.waitForExistence(timeout: 5))
+    }
+}
+
+extension TodayTests {
+    @MainActor
+    func testPersonalDrinkLoggingAndExplicitZero() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--test-store=HabitTrackerUITests-\(UUID().uuidString)"]
+        app.launch()
+        app.buttons["life-log"].tap()
+        XCTAssertFalse(app.buttons["Alcohol"].exists)
+        app.buttons["Personal"].tap()
+        app.buttons["Alcohol"].tap()
+        let total = app.staticTexts["life-total"]
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertEqual(total.label, "Not logged")
+        app.buttons["No alcohol this day"].tap()
+        XCTAssertEqual(total.label, "0 standard drinks")
+        app.buttons["life-add"].tap()
+        XCTAssertEqual(total.label, "1 standard drink")
+        app.buttons["life-remove"].tap()
+        XCTAssertEqual(total.label, "Not logged")
     }
 }
